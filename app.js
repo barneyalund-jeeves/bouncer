@@ -14,6 +14,10 @@
   const touchDown = document.getElementById("touchDown");
 
   const STORE = "bouncer.save.v1";
+  const DESIGN_TOP = 72;
+  const DESIGN_BOTTOM = 560;
+  const ARENA_TOP = 88;
+  const ARENA_BOTTOM_PAD = 78;
   const settings = {
     player: "Ollie",
     topic: "multiplication",
@@ -370,7 +374,13 @@
     { id: "green", name: "Lime Legend", cost: 28, fill: "#90f26d", glow: "#b7ff7a", ink: "#08210c", trail: "#b7ff7a" },
     { id: "pink", name: "Bubblegum", cost: 38, fill: "#ff8fc7", glow: "#ffc1de", ink: "#34101e", trail: "#ffc1de" },
     { id: "ninja", name: "Night Ninja", cost: 52, fill: "#282d3a", glow: "#88a2ff", ink: "#f8fbff", trail: "#8ba6ff" },
-    { id: "gold", name: "Golden Ollie", cost: 75, fill: "#ffcf32", glow: "#fff06a", ink: "#3a2600", trail: "#fff06a" }
+    { id: "gold", name: "Golden Ollie", cost: 75, fill: "#ffcf32", glow: "#fff06a", ink: "#3a2600", trail: "#fff06a" },
+    { id: "mystery1", name: "Prism Pop", cost: 110, mystery: true, fill: "#b979ff", glow: "#f0d6ff", ink: "#210037", trail: "#e7b6ff", power: "Stars count double." },
+    { id: "mystery2", name: "Ghost Glide", cost: 150, mystery: true, fill: "#d8f8ff", glow: "#ffffff", ink: "#16313a", trail: "#eaffff", power: "Starts every level with a long shield." },
+    { id: "mystery3", name: "Comet Dash", cost: 205, mystery: true, fill: "#ff6f3f", glow: "#ffd0a8", ink: "#2c0b00", trail: "#ffb36f", power: "Extra forward speed." },
+    { id: "mystery4", name: "Magnet Mint", cost: 270, mystery: true, fill: "#64ffc9", glow: "#b9ffe8", ink: "#00291e", trail: "#a8ffe2", power: "Starts with star magnet power." },
+    { id: "mystery5", name: "Chrono Cherry", cost: 350, mystery: true, fill: "#ff4f77", glow: "#ffc0d0", ink: "#330511", trail: "#ff9db4", power: "Laser hits trigger slow motion." },
+    { id: "mystery6", name: "Rainbow Nova", cost: 450, mystery: true, fill: "#ffffff", glow: "#fff6a8", ink: "#1d1740", trail: "#9ef0ff", power: "Five-way rainbow laser spread." }
   ];
 
   levels.push({
@@ -378,7 +388,7 @@
     subtitle: "Golden Ollie's hidden showdown",
     theme: "space",
     secret: true,
-    length: 5200,
+    length: 6400,
     colors: ["#050414", "#21134d", "#ffcf32", "#69f7ff"],
     tramp: "#fff06a",
     hazards: [
@@ -448,7 +458,7 @@
       ["#f5f1df", "#4b4540", "#ffbf3f", "#61b7ff"]
     ];
     const theme = themes[i % themes.length];
-    const length = 5400 + i * 360;
+    const length = 6800 + i * 620;
     const enemyCount = Math.min(10 + i, 20);
     const hazards = [];
     for (let h = 0; h < 7 + Math.floor(i / 2); h++) {
@@ -729,13 +739,16 @@
           ${skins.map((skin) => {
             const owned = Boolean(save.unlockedSkins[skin.id]);
             const active = save.currentSkin === skin.id;
-            const canBuy = save.stars >= skin.cost;
+            const mysteryAvailable = !skin.mystery || owned || nextMysterySkin()?.id === skin.id;
+            const canBuy = save.stars >= skin.cost && mysteryAvailable;
+            const displayName = skin.mystery && !owned ? mysteryLabel(skin) : skin.name;
+            const powerText = skin.mystery ? (owned ? skin.power : mysteryAvailable ? "Mystery power unlocks after purchase." : "Unlock previous mystery skins first.") : "";
             return `
-              <article class="skin-card ${skin.id} ${active ? "active" : ""}">
+              <article class="skin-card ${skin.id} ${active ? "active" : ""} ${skin.mystery && !owned ? "mystery" : ""}">
                 <div class="skin-preview" style="--skin:${skin.fill};--glow:${skin.glow};--ink:${skin.ink}"></div>
-                <h3>${escapeHtml(skin.name)}</h3>
-                <p class="small">${owned ? "Unlocked" : `${skin.cost} stars`}</p>
-                <button type="button" data-skin="${skin.id}" ${!owned && !canBuy ? "disabled" : ""}>${active ? "Equipped" : owned ? "Equip" : "Buy"}</button>
+                <h3>${escapeHtml(displayName)}</h3>
+                <p class="small">${owned ? "Unlocked" : `${skin.cost} stars`}${powerText ? `<br>${escapeHtml(powerText)}` : ""}</p>
+                <button type="button" data-skin="${skin.id}" ${!owned && !canBuy ? "disabled" : ""}>${active ? "Equipped" : owned ? "Equip" : mysteryAvailable ? "Buy" : "Locked"}</button>
               </article>`;
           }).join("")}
         </div>
@@ -793,8 +806,9 @@
     state.elapsed = 0;
     state.paused = false;
     state.slowmo = 0;
-    state.invincible = 1.8;
-    state.magnet = 0;
+    const skin = currentSkin();
+    state.invincible = skin.id === "mystery2" ? 7.5 : 1.8;
+    state.magnet = skin.id === "mystery4" ? 8 : 0;
     state.tiny = 0;
     state.boost = 0;
     state.message = levels[index].name;
@@ -803,12 +817,15 @@
     state.celebrationTimer = 0;
     state.particles.length = 0;
     const level = levels[index];
-    state.hazards = level.hazards.map((h) => ({ ...h, hitFlash: 0 }));
-    state.trampolines = level.trampolines.map((t) => ({ ...t, spring: 0 }));
+    state.hazards = level.hazards.map((h) => ({ ...mapRectY(h), hitFlash: 0 }));
+    state.trampolines = level.trampolines.map((t) => ({ ...mapRectY(t), spring: 0 }));
     state.enemies = (level.enemies || []).map((enemy, i) => ({
       ...enemy,
       baseX: enemy.x,
-      baseY: enemy.y,
+      y: mapY(enemy.y),
+      r: Math.max(22, mapSize(enemy.r) * 0.78),
+      amp: mapSize(enemy.amp),
+      baseY: mapY(enemy.y),
       alive: true,
       hitFlash: 0,
       id: i
@@ -818,8 +835,8 @@
     state.defeatedEnemies = 0;
     state.collectiblesList = Array.from({ length: 18 }, (_, i) => ({
       x: 260 + i * ((level.length - 560) / 17),
-      y: 120 + ((i * 97) % 360),
-      r: 11,
+      y: mapY(120 + ((i * 97) % 360)),
+      r: Math.max(9, mapSize(11) * 0.82),
       got: false,
       spin: i
     }));
@@ -828,8 +845,8 @@
       return {
         ...type,
         x: 520 + i * ((level.length - 1050) / Math.max(1, Math.min(5, 2 + Math.floor(index / 2)) - 1)),
-        y: 125 + ((i * 131 + index * 41) % 330),
-        r: 18,
+        y: mapY(125 + ((i * 131 + index * 41) % 330)),
+        r: Math.max(15, mapSize(18) * 0.82),
         got: false,
         pulse: i
       };
@@ -885,7 +902,7 @@
 
   function speedForLevel(index) {
     const base = settings.difficulty === "easy" ? 205 : settings.difficulty === "hard" ? 285 : 245;
-    return base + index * 18;
+    return base + index * 18 + (currentSkin().id === "mystery3" ? 95 : 0);
   }
 
   function update(time) {
@@ -958,8 +975,9 @@
       if (!c.got && dist(player.x, player.y, c.x, c.y) < player.r + c.r) {
         c.got = true;
         state.collectibles++;
-        state.earnedStars++;
-        state.score += 50;
+        const starValue = currentSkin().id === "mystery1" ? 2 : 1;
+        state.earnedStars += starValue;
+        state.score += 50 * starValue;
         audio.sfx("coin");
         burst(c.x, c.y, "#ffe66a", 10);
       }
@@ -1022,6 +1040,7 @@
         state.score += 180;
         state.celebration = ["Zap!", "Bad guy bounced!", "Laser hit!"][state.defeatedEnemies % 3];
         state.celebrationTimer = 1;
+        if (currentSkin().id === "mystery5") state.slowmo = Math.max(state.slowmo, 1.6);
         audio.sfx("laserHit");
         burst(enemy.x, enemy.y, "#69f7ff", 28);
         break;
@@ -1038,7 +1057,7 @@
 
   function applyHazardForces(h, dt) {
     if ((h.type === "wind" || h.type === "waterfall") && rectNearPlayer(h, 70)) {
-      player.vy += (h.type === "waterfall" ? 260 : Math.sin(state.elapsed * 4 + h.phase * 5) * 420) * dt;
+      player.vy += (h.type === "waterfall" ? 260 : Math.sin(state.elapsed * 4 + h.phase * 5) * 420) * verticalScale() * dt;
     }
     if (h.type === "gravity") {
       const cx = h.x + h.w / 2;
@@ -1143,22 +1162,24 @@
     if (state.screen !== "playing" || !state.enemies.length || state.shootCooldown > 0) return;
     const skin = currentSkin();
     const bubblegum = skin.id === "pink";
-    state.shootCooldown = bubblegum ? 0.08 : 0.16;
-    const spread = bubblegum ? [-210, 0, 210] : [0];
-    for (const vy of spread) {
+    const rainbow = skin.id === "mystery6";
+    state.shootCooldown = bubblegum ? 0.08 : rainbow ? 0.12 : 0.16;
+    const spread = bubblegum ? [-210, 0, 210] : rainbow ? [-280, -140, 0, 140, 280] : [0];
+    for (let i = 0; i < spread.length; i++) {
+      const vy = spread[i];
       state.lasers.push({
         x: player.x + player.r + 8,
         y: player.y,
-        vx: bubblegum ? 880 : 960,
+        vx: bubblegum ? 880 : rainbow ? 930 : 960,
         vy,
-        life: bubblegum ? 1.05 : 1.18,
-        color: bubblegum ? "#ff8fc7" : skin.id === "gold" ? "#fff06a" : "#69f7ff",
+        life: bubblegum ? 1.05 : rainbow ? 1.12 : 1.18,
+        color: bubblegum ? "#ff8fc7" : rainbow ? ["#ff4f77", "#ffcf32", "#64ffc9", "#69f7ff", "#b979ff"][i] : skin.id === "gold" ? "#fff06a" : "#69f7ff",
         bubble: bubblegum,
         hit: false
       });
     }
     player.face = "wow";
-    audio.sfx(bubblegum ? "bubbleShot" : "laserShot");
+    audio.sfx(bubblegum ? "bubbleShot" : rainbow ? "novaShot" : "laserShot");
     burst(player.x + player.r, player.y, skin.glow, 6);
   }
 
@@ -1714,11 +1735,12 @@
 
   function animatedY(h) {
     const t = state.elapsed + h.phase * Math.PI * 2;
-    if (["coconut", "icicle"].includes(h.type)) return h.y + Math.max(0, Math.sin(t * 1.7)) * 120;
-    if (["log", "snowball", "asteroid", "paperPlane"].includes(h.type)) return h.y + Math.sin(t * 2) * 70;
-    if (["piston", "door", "wall"].includes(h.type)) return h.y + Math.sin(t * 2.2) * 85;
+    const s = verticalScale();
+    if (["coconut", "icicle"].includes(h.type)) return h.y + Math.max(0, Math.sin(t * 1.7)) * 120 * s;
+    if (["log", "snowball", "asteroid", "paperPlane"].includes(h.type)) return h.y + Math.sin(t * 2) * 70 * s;
+    if (["piston", "door", "wall"].includes(h.type)) return h.y + Math.sin(t * 2.2) * 85 * s;
     if (["lightning", "laser", "spurt"].includes(h.type)) return h.y;
-    return h.y + Math.sin(t) * 12;
+    return h.y + Math.sin(t) * 12 * s;
   }
 
   function circleRect(c, r) {
@@ -1788,7 +1810,8 @@
         power: [360, 980, 0.24],
         laserShot: [760, 1240, 0.09],
         laserHit: [900, 360, 0.16],
-        bubbleShot: [620, 980, 0.07]
+        bubbleShot: [620, 980, 0.07],
+        novaShot: [540, 1280, 0.12]
       };
       const [a, b, dur] = map[kind] || map.coin;
       const now = this.ctx.currentTime;
@@ -1882,7 +1905,14 @@
   function dist(x1, y1, x2, y2) { return Math.hypot(x1 - x2, y1 - y2); }
   function rand(min, max) { return Math.floor(Math.random() * (max - min + 1)) + min; }
   function pick(arr) { return arr[Math.floor(Math.random() * arr.length)]; }
+  function verticalScale() { return Math.max(0.82, (innerHeight - ARENA_TOP - ARENA_BOTTOM_PAD) / (DESIGN_BOTTOM - DESIGN_TOP)); }
+  function mapY(y) { return ARENA_TOP + (y - DESIGN_TOP) * verticalScale(); }
+  function mapSize(value) { return value * verticalScale(); }
+  function mapRectY(item) { return { ...item, y: mapY(item.y), h: mapSize(item.h) }; }
   function currentSkin() { return skins.find((skin) => skin.id === save.currentSkin) || skins[0]; }
+  function mysterySkins() { return skins.filter((skin) => skin.mystery); }
+  function mysteryLabel(skin) { return `Mystery Skin ${mysterySkins().findIndex((item) => item.id === skin.id) + 1}`; }
+  function nextMysterySkin() { return mysterySkins().find((skin) => !save.unlockedSkins[skin.id]); }
   function canPlayLevel(index) { return levels[index] && (!levels[index].secret || save.secretUnlocked); }
   function visibleLevels() {
     return levels

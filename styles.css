@@ -445,6 +445,22 @@ h3 {
   animation: goldenSweep 1.15s linear infinite;
 }
 
+.skin-card.mystery .skin-preview {
+  display: grid;
+  place-items: center;
+  background:
+    radial-gradient(circle at 32% 26%, rgba(255,255,255,0.34), transparent 18px),
+    linear-gradient(145deg, #2f3440, #111722);
+  box-shadow: 0 0 24px rgba(185, 121, 255, 0.38);
+}
+
+.skin-card.mystery .skin-preview::after {
+  content: "?";
+  color: #fff8dc;
+  font-size: 34px;
+  font-weight: 900;
+}
+
 @keyframes goldenPulse {
   0%, 100% { box-shadow: 0 0 22px var(--glow); }
   50% { box-shadow: 0 0 38px #ffffff; }
