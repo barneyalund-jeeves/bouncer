@@ -1,0 +1,1127 @@
+(() => {
+  "use strict";
+
+  const canvas = document.getElementById("game");
+  const ctx = canvas.getContext("2d");
+  const overlay = document.getElementById("overlay");
+  const hudLevel = document.getElementById("hudLevel");
+  const hudScore = document.getElementById("hudScore");
+  const hudStreak = document.getElementById("hudStreak");
+  const pauseBtn = document.getElementById("pauseBtn");
+  const muteBtn = document.getElementById("muteBtn");
+  const touchUp = document.getElementById("touchUp");
+  const touchDown = document.getElementById("touchDown");
+
+  const STORE = "bouncer.save.v1";
+  const settings = {
+    player: "Ollie",
+    topic: "multiplication",
+    difficulty: "medium",
+    facts: "12",
+    sound: true,
+    reducedMotion: false,
+    musicVolume: 0.28,
+    sfxVolume: 0.62
+  };
+
+  const save = loadSave();
+  const state = {
+    screen: "menu",
+    levelIndex: 0,
+    score: 0,
+    streak: 0,
+    correct: 0,
+    answered: 0,
+    collectibles: 0,
+    cameraX: 0,
+    elapsed: 0,
+    paused: false,
+    slowmo: 0,
+    invincible: 0,
+    message: "",
+    messageTimer: 0,
+    particles: [],
+    hazards: [],
+    trampolines: [],
+    collectiblesList: [],
+    checkpoints: [],
+    missed: {},
+    activeQuestion: null,
+    keys: new Set(),
+    lastTime: performance.now()
+  };
+
+  const player = {
+    x: 140,
+    y: 310,
+    r: 24,
+    vy: 0,
+    vx: 210,
+    face: "smile",
+    squash: 0,
+    trail: []
+  };
+
+  const levels = [
+    {
+      name: "Lava Leap",
+      subtitle: "Ollie's first arena",
+      theme: "lava",
+      length: 2700,
+      colors: ["#2a0b10", "#60180d", "#ff8b35", "#ffd15a"],
+      tramp: "#ffcd49",
+      hazards: [
+        { type: "lava", x: 380, y: 520, w: 260, h: 42, phase: 0 },
+        { type: "spurt", x: 760, y: 508, w: 36, h: 110, phase: 0.4 },
+        { type: "rock", x: 1040, y: 215, w: 64, h: 64, phase: 0.2 },
+        { type: "lava", x: 1360, y: 115, w: 230, h: 38, phase: 0.7 },
+        { type: "steam", x: 1700, y: 405, w: 48, h: 150, phase: 0.1 },
+        { type: "crumbler", x: 2050, y: 285, w: 180, h: 28, phase: 0.8 }
+      ],
+      trampolines: [
+        { x: 290, y: 190, w: 22, h: 130, dir: 1 },
+        { x: 920, y: 72, w: 118, h: 22, dir: 2 },
+        { x: 1540, y: 535, w: 128, h: 22, dir: 0 },
+        { x: 2340, y: 188, w: 22, h: 128, dir: 1 }
+      ]
+    },
+    {
+      name: "Jungle Bounce",
+      subtitle: "Leaves, logs, and sneaky vines",
+      theme: "jungle",
+      length: 3050,
+      colors: ["#082518", "#154b29", "#31b56a", "#ffe06c"],
+      tramp: "#8cf06f",
+      hazards: [
+        { type: "vine", x: 420, y: 90, w: 34, h: 250, phase: 0.2 },
+        { type: "log", x: 760, y: 445, w: 90, h: 90, phase: 0.5 },
+        { type: "plant", x: 1110, y: 330, w: 82, h: 82, phase: 0.1 },
+        { type: "coconut", x: 1490, y: 105, w: 54, h: 54, phase: 0.6 },
+        { type: "waterfall", x: 1860, y: 210, w: 80, h: 300, phase: 0.4 },
+        { type: "log", x: 2300, y: 155, w: 86, h: 86, phase: 0.3 }
+      ],
+      trampolines: [
+        { x: 330, y: 520, w: 130, h: 22, dir: 0 },
+        { x: 1010, y: 120, w: 120, h: 22, dir: 2 },
+        { x: 1640, y: 500, w: 140, h: 22, dir: 0 },
+        { x: 2520, y: 240, w: 24, h: 130, dir: 1 }
+      ]
+    },
+    {
+      name: "Frozen Fortress",
+      subtitle: "Slide through snow and sparks",
+      theme: "ice",
+      length: 3200,
+      colors: ["#081f36", "#155d78", "#8eeaff", "#ffffff"],
+      tramp: "#b8f4ff",
+      hazards: [
+        { type: "icicle", x: 430, y: 88, w: 52, h: 135, phase: 0.1 },
+        { type: "snowball", x: 760, y: 435, w: 80, h: 80, phase: 0.8 },
+        { type: "wind", x: 1160, y: 250, w: 230, h: 120, phase: 0.4 },
+        { type: "icecrack", x: 1560, y: 510, w: 240, h: 34, phase: 0.2 },
+        { type: "icicle", x: 2070, y: 85, w: 60, h: 148, phase: 0.6 },
+        { type: "snowball", x: 2460, y: 170, w: 86, h: 86, phase: 0.3 }
+      ],
+      trampolines: [
+        { x: 270, y: 315, w: 24, h: 124, dir: 1 },
+        { x: 990, y: 510, w: 130, h: 22, dir: 0 },
+        { x: 1780, y: 96, w: 120, h: 22, dir: 2 },
+        { x: 2740, y: 485, w: 150, h: 22, dir: 0 }
+      ]
+    },
+    {
+      name: "Space Station",
+      subtitle: "Low gravity, lasers, and asteroid lanes",
+      theme: "space",
+      length: 3400,
+      colors: ["#070718", "#192056", "#7c83ff", "#76fff2"],
+      tramp: "#9cc8ff",
+      hazards: [
+        { type: "laser", x: 460, y: 110, w: 44, h: 390, phase: 0.15 },
+        { type: "asteroid", x: 820, y: 390, w: 92, h: 92, phase: 0.5 },
+        { type: "satellite", x: 1220, y: 240, w: 145, h: 145, phase: 0.1 },
+        { type: "gravity", x: 1640, y: 185, w: 210, h: 210, phase: 0.6 },
+        { type: "door", x: 2150, y: 70, w: 70, h: 440, phase: 0.4 },
+        { type: "asteroid", x: 2660, y: 145, w: 100, h: 100, phase: 0.2 }
+      ],
+      trampolines: [
+        { x: 330, y: 520, w: 120, h: 22, dir: 0 },
+        { x: 1040, y: 90, w: 130, h: 22, dir: 2 },
+        { x: 1880, y: 520, w: 140, h: 22, dir: 0 },
+        { x: 2910, y: 210, w: 24, h: 130, dir: 1 }
+      ]
+    },
+    {
+      name: "Clockwork Factory",
+      subtitle: "Gears, pistons, and bright brass springs",
+      theme: "factory",
+      length: 3550,
+      colors: ["#1e1811", "#4a3520", "#e7a84a", "#9ef0ff"],
+      tramp: "#f0c36b",
+      hazards: [
+        { type: "gear", x: 460, y: 380, w: 110, h: 110, phase: 0.2 },
+        { type: "piston", x: 850, y: 90, w: 76, h: 290, phase: 0.4 },
+        { type: "conveyor", x: 1220, y: 515, w: 280, h: 34, phase: 0.1 },
+        { type: "steam", x: 1700, y: 120, w: 58, h: 185, phase: 0.7 },
+        { type: "gear", x: 2180, y: 165, w: 120, h: 120, phase: 0.5 },
+        { type: "piston", x: 2740, y: 290, w: 76, h: 270, phase: 0.0 }
+      ],
+      trampolines: [
+        { x: 310, y: 90, w: 120, h: 22, dir: 2 },
+        { x: 1030, y: 520, w: 132, h: 22, dir: 0 },
+        { x: 1940, y: 92, w: 120, h: 22, dir: 2 },
+        { x: 3070, y: 450, w: 24, h: 130, dir: 1 }
+      ]
+    },
+    {
+      name: "Storm Castle",
+      subtitle: "Thunder warnings and wind tunnels",
+      theme: "storm",
+      length: 3700,
+      colors: ["#10152a", "#33405c", "#6bd5ff", "#ffe36f"],
+      tramp: "#b2ccff",
+      hazards: [
+        { type: "lightning", x: 470, y: 70, w: 72, h: 470, phase: 0.2 },
+        { type: "wind", x: 780, y: 210, w: 250, h: 135, phase: 0.6 },
+        { type: "weatherVane", x: 1220, y: 330, w: 118, h: 118, phase: 0.4 },
+        { type: "wall", x: 1680, y: 90, w: 76, h: 390, phase: 0.1 },
+        { type: "lightning", x: 2220, y: 70, w: 72, h: 470, phase: 0.7 },
+        { type: "cloud", x: 2850, y: 175, w: 160, h: 92, phase: 0.3 }
+      ],
+      trampolines: [
+        { x: 270, y: 510, w: 138, h: 22, dir: 0 },
+        { x: 1080, y: 110, w: 120, h: 22, dir: 2 },
+        { x: 2020, y: 500, w: 140, h: 22, dir: 0 },
+        { x: 3180, y: 175, w: 24, h: 130, dir: 1 }
+      ]
+    },
+    {
+      name: "Ollie's Imagination",
+      subtitle: "A sketchbook finale",
+      theme: "sketch",
+      length: 4100,
+      colors: ["#f5f1df", "#4b4540", "#ffbf3f", "#61b7ff"],
+      tramp: "#ffdf57",
+      hazards: [
+        { type: "doodle", x: 430, y: 350, w: 110, h: 110, phase: 0.1 },
+        { type: "paperPlane", x: 850, y: 130, w: 120, h: 80, phase: 0.7 },
+        { type: "pencil", x: 1270, y: 450, w: 180, h: 46, phase: 0.2 },
+        { type: "math", x: 1760, y: 210, w: 100, h: 100, phase: 0.4 },
+        { type: "eraser", x: 2300, y: 390, w: 132, h: 70, phase: 0.5 },
+        { type: "doodle", x: 2920, y: 160, w: 130, h: 130, phase: 0.0 },
+        { type: "paperPlane", x: 3450, y: 470, w: 130, h: 80, phase: 0.25 }
+      ],
+      trampolines: [
+        { x: 300, y: 185, w: 24, h: 130, dir: 1 },
+        { x: 1020, y: 515, w: 140, h: 22, dir: 0 },
+        { x: 1940, y: 95, w: 128, h: 22, dir: 2 },
+        { x: 2780, y: 510, w: 150, h: 22, dir: 0 },
+        { x: 3640, y: 195, w: 24, h: 140, dir: 1 }
+      ]
+    }
+  ];
+
+  const questionBank = {
+    science: [
+      ["What do plants need to make food?", ["Sunlight", "Moon rocks", "Sand only", "Plastic"], 0],
+      ["Which force pulls things toward Earth?", ["Gravity", "Static", "Echoes", "Friction only"], 0],
+      ["Water freezes at what temperature?", ["32 F / 0 C", "90 F", "150 F", "212 F"], 0],
+      ["Which body part helps you breathe?", ["Lungs", "Elbows", "Teeth", "Hair"], 0]
+    ],
+    animals: [
+      ["Which animal is a mammal?", ["Dolphin", "Lizard", "Frog", "Goldfish"], 0],
+      ["What do bees make?", ["Honey", "Bread", "Glass", "Snow"], 0],
+      ["A baby goat is called a...", ["Kid", "Cub", "Calf", "Chick"], 0],
+      ["Which animal has a trunk?", ["Elephant", "Penguin", "Rabbit", "Seal"], 0]
+    ],
+    geography: [
+      ["What is the largest ocean?", ["Pacific", "Atlantic", "Indian", "Arctic"], 0],
+      ["Which is a continent?", ["Africa", "Utah", "Paris", "Nile"], 0],
+      ["A map key helps you understand...", ["Symbols", "Weather only", "Music", "Recipes"], 0],
+      ["The equator is an imaginary line around...", ["Earth", "The Moon", "A car", "A book"], 0]
+    ],
+    space: [
+      ["What planet do we live on?", ["Earth", "Mars", "Jupiter", "Venus"], 0],
+      ["The Sun is a...", ["Star", "Planet", "Comet", "Moon"], 0],
+      ["Which planet has rings?", ["Saturn", "Mercury", "Earth", "Mars"], 0],
+      ["Astronauts travel to space in a...", ["Rocket", "Submarine", "Tractor", "Skateboard"], 0]
+    ],
+    vocabulary: [
+      ["Which word means very big?", ["Huge", "Tiny", "Quiet", "Late"], 0],
+      ["A synonym for fast is...", ["Quick", "Slow", "Cold", "Small"], 0],
+      ["The opposite of brave is...", ["Afraid", "Happy", "Loud", "Round"], 0],
+      ["Which is a noun?", ["Castle", "Jumping", "Bright", "Quickly"], 0]
+    ],
+    general: [
+      ["How many days are in a week?", ["7", "5", "9", "12"], 0],
+      ["Which shape has three sides?", ["Triangle", "Square", "Circle", "Hexagon"], 0],
+      ["What do you use to tell time?", ["Clock", "Fork", "Pillow", "Crayon"], 0],
+      ["Which season is usually snowy?", ["Winter", "Summer", "Spring", "Fall"], 0]
+    ]
+  };
+
+  function loadSave() {
+    try {
+      return JSON.parse(localStorage.getItem(STORE)) || defaultSave();
+    } catch {
+      return defaultSave();
+    }
+  }
+
+  function defaultSave() {
+    return {
+      maxLevel: 0,
+      completed: {},
+      badges: {},
+      sessions: [],
+      answered: 0,
+      correct: 0,
+      topicStats: {},
+      missed: {},
+      bestTimes: {}
+    };
+  }
+
+  function persist() {
+    localStorage.setItem(STORE, JSON.stringify(save));
+  }
+
+  function resize() {
+    const dpr = Math.max(1, Math.min(2, window.devicePixelRatio || 1));
+    canvas.width = Math.floor(innerWidth * dpr);
+    canvas.height = Math.floor(innerHeight * dpr);
+    canvas.style.width = innerWidth + "px";
+    canvas.style.height = innerHeight + "px";
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  }
+
+  function showMenu() {
+    state.screen = "menu";
+    overlay.classList.remove("hidden");
+    overlay.innerHTML = document.getElementById("menuTemplate").innerHTML;
+    bindMenu();
+  }
+
+  function bindMenu() {
+    const $ = (id) => overlay.querySelector("#" + id);
+    $("playerName").value = settings.player;
+    $("topicSelect").value = settings.topic;
+    $("difficultySelect").value = settings.difficulty;
+    $("factsSelect").value = settings.facts;
+    $("soundToggle").checked = settings.sound;
+    $("motionToggle").checked = settings.reducedMotion;
+    $("musicVolume").value = settings.musicVolume;
+    $("sfxVolume").value = settings.sfxVolume;
+    $("continueGame").disabled = save.maxLevel <= 0;
+    $("startGame").addEventListener("click", () => {
+      readSettings();
+      startLevel(0, true);
+    });
+    $("continueGame").addEventListener("click", () => {
+      readSettings();
+      startLevel(Math.min(save.maxLevel, levels.length - 1), true);
+    });
+    $("dashboardBtn").addEventListener("click", showDashboard);
+    $("creditsBtn").addEventListener("click", showCredits);
+    overlay.querySelectorAll("input,select").forEach((el) => el.addEventListener("change", readSettings));
+    function readSettings() {
+      settings.player = $("playerName").value.trim() || "Ollie";
+      settings.topic = $("topicSelect").value;
+      settings.difficulty = $("difficultySelect").value;
+      settings.facts = $("factsSelect").value;
+      settings.sound = $("soundToggle").checked;
+      settings.reducedMotion = $("motionToggle").checked;
+      settings.musicVolume = Number($("musicVolume").value);
+      settings.sfxVolume = Number($("sfxVolume").value);
+      muteBtn.textContent = settings.sound ? "♪" : "x";
+      muteBtn.setAttribute("aria-label", settings.sound ? "Sound on" : "Sound off");
+    }
+  }
+
+  function showDashboard() {
+    const accuracy = save.answered ? Math.round((save.correct / save.answered) * 100) : 0;
+    const missed = Object.entries(save.missed).sort((a, b) => b[1] - a[1]).slice(0, 6);
+    overlay.innerHTML = `
+      <section class="panel">
+        <h2>Parent Dashboard</h2>
+        <p class="small">Everything is stored locally in this browser. Nothing is sent to a server.</p>
+        <div class="stat-grid">
+          <div class="stat"><span>Answered</span><strong>${save.answered}</strong></div>
+          <div class="stat"><span>Accuracy</span><strong>${accuracy}%</strong></div>
+          <div class="stat"><span>Levels</span><strong>${Object.keys(save.completed).length}/${levels.length}</strong></div>
+          <div class="stat"><span>Badges</span><strong>${Object.keys(save.badges).length}</strong></div>
+        </div>
+        <h3>Progress Map</h3>
+        <div class="map">${levels.map((level, i) => `<button type="button" data-level="${i}" class="${save.completed[i] ? "complete" : ""}">${i + 1}<br>${level.name}</button>`).join("")}</div>
+        <h3>Practice Again</h3>
+        <p>${missed.length ? missed.map(([q, n]) => `${q} (${n})`).join("<br>") : "No missed questions yet."}</p>
+        <div class="button-row">
+          <button id="downloadCsv" type="button">Download CSV</button>
+          <button id="resetProgress" type="button">Reset Progress</button>
+          <button id="backMenu" class="primary" type="button">Back</button>
+        </div>
+      </section>`;
+    overlay.querySelector("#backMenu").addEventListener("click", showMenu);
+    overlay.querySelector("#resetProgress").addEventListener("click", () => {
+      if (confirm("Reset Bouncer progress on this browser?")) {
+        Object.assign(save, defaultSave());
+        persist();
+        showDashboard();
+      }
+    });
+    overlay.querySelector("#downloadCsv").addEventListener("click", downloadCsv);
+    overlay.querySelectorAll("[data-level]").forEach((btn) => btn.addEventListener("click", () => startLevel(Number(btn.dataset.level), true)));
+  }
+
+  function showCredits() {
+    overlay.innerHTML = `
+      <section class="panel sketch">
+        <img src="assets/ollie-level-sketch.jpg" alt="Ollie's hand-drawn Bouncer level sketch">
+        <div>
+          <p class="eyebrow">Special credit</p>
+          <h2>Original game idea by Ollie, age 8</h2>
+          <p>Level 1, Lava Leap, is based on this drawing: a rounded arena, orange hazards, wall bumpers, and one determined yellow smiley.</p>
+          <p class="small">The final level turns the whole game into a living sketchbook as a nod to the original idea.</p>
+          <div class="button-row"><button id="backMenu" class="primary" type="button">Back</button></div>
+        </div>
+      </section>`;
+    overlay.querySelector("#backMenu").addEventListener("click", showMenu);
+  }
+
+  function startLevel(index, resetRun) {
+    audio.unlock();
+    state.screen = "playing";
+    state.levelIndex = index;
+    state.cameraX = 0;
+    state.elapsed = 0;
+    state.paused = false;
+    state.slowmo = 0;
+    state.invincible = 1.8;
+    state.message = levels[index].name;
+    state.messageTimer = 2.2;
+    state.particles.length = 0;
+    const level = levels[index];
+    state.hazards = level.hazards.map((h) => ({ ...h, hitFlash: 0 }));
+    state.trampolines = level.trampolines.map((t) => ({ ...t, spring: 0 }));
+    state.collectiblesList = Array.from({ length: 18 }, (_, i) => ({
+      x: 260 + i * ((level.length - 560) / 17),
+      y: 120 + ((i * 97) % 360),
+      r: 11,
+      got: false,
+      spin: i
+    }));
+    state.checkpoints = [0, level.length * 0.28, level.length * 0.56, level.length * 0.78];
+    player.x = 130;
+    player.y = innerHeight * 0.52;
+    player.vy = 0;
+    player.vx = speedForLevel(index);
+    player.face = "ready";
+    player.trail.length = 0;
+    if (resetRun) {
+      state.score = 0;
+      state.streak = 0;
+      state.correct = 0;
+      state.answered = 0;
+      state.collectibles = 0;
+    }
+    overlay.classList.add("hidden");
+    overlay.innerHTML = "";
+    audio.music(level.theme);
+    updateHud();
+  }
+
+  function speedForLevel(index) {
+    const base = settings.difficulty === "easy" ? 185 : settings.difficulty === "hard" ? 250 : 215;
+    return base + index * 14;
+  }
+
+  function update(time) {
+    const rawDt = Math.min(0.033, (time - state.lastTime) / 1000 || 0.016);
+    state.lastTime = time;
+    const dt = state.paused ? 0 : rawDt * (state.slowmo > 0 ? 0.35 : 1);
+    if (state.screen === "playing") stepGame(dt, rawDt);
+    draw(rawDt);
+    requestAnimationFrame(update);
+  }
+
+  function stepGame(dt, rawDt) {
+    const level = levels[state.levelIndex];
+    state.elapsed += dt;
+    state.slowmo = Math.max(0, state.slowmo - rawDt);
+    state.invincible = Math.max(0, state.invincible - rawDt);
+    state.messageTimer = Math.max(0, state.messageTimer - rawDt);
+    if (state.messageTimer <= 0) state.message = "";
+
+    const up = state.keys.has("ArrowUp") || state.keys.has("KeyW");
+    const down = state.keys.has("ArrowDown") || state.keys.has("KeyS");
+    const accel = settings.difficulty === "hard" ? 710 : 650;
+    if (up) player.vy -= accel * dt;
+    if (down) player.vy += accel * dt;
+    player.vy *= Math.pow(0.82, dt * 10);
+    player.vy = clamp(player.vy, -430, 430);
+    player.x += player.vx * dt;
+    player.y += player.vy * dt;
+    player.squash = Math.max(0, player.squash - dt * 5);
+    if (player.y < 88 + player.r) bounceVertical(1);
+    if (player.y > innerHeight - 78 - player.r) bounceVertical(-1);
+    state.cameraX = Math.max(0, player.x - innerWidth * 0.3);
+    if (!settings.reducedMotion) {
+      player.trail.unshift({ x: player.x, y: player.y, life: 1 });
+      player.trail = player.trail.filter((p, i) => i < 14 && (p.life -= dt * 2.8) > 0);
+    }
+
+    for (const t of state.trampolines) {
+      t.spring = Math.max(0, t.spring - dt * 6);
+      if (circleRect(player, t)) {
+        t.spring = 1;
+        player.squash = 1;
+        if (t.dir === 0) player.vy = -440;
+        if (t.dir === 2) player.vy = 440;
+        if (t.dir === 1) {
+          player.vx = Math.max(player.vx, speedForLevel(state.levelIndex) + 70);
+          player.vy += (player.y < t.y + t.h / 2 ? -160 : 160);
+        }
+        state.score += 35;
+        burst(player.x, player.y, level.tramp, 12);
+        audio.sfx("bounce");
+        player.face = "wow";
+      }
+    }
+
+    for (const c of state.collectiblesList) {
+      c.spin += dt * 4;
+      if (!c.got && dist(player.x, player.y, c.x, c.y) < player.r + c.r) {
+        c.got = true;
+        state.collectibles++;
+        state.score += 50;
+        audio.sfx("coin");
+        burst(c.x, c.y, "#ffe66a", 10);
+      }
+    }
+
+    for (const h of state.hazards) {
+      h.hitFlash = Math.max(0, h.hitFlash - dt);
+      applyHazardForces(h, dt);
+      if (state.invincible <= 0 && hazardHit(h)) {
+        h.hitFlash = 0.6;
+        triggerQuestion(h);
+        return;
+      }
+    }
+
+    if (player.x > level.length) completeLevel();
+    state.particles.forEach((p) => {
+      p.x += p.vx * dt;
+      p.y += p.vy * dt;
+      p.vy += p.gravity * dt;
+      p.life -= dt;
+    });
+    state.particles = state.particles.filter((p) => p.life > 0);
+    updateHud();
+  }
+
+  function applyHazardForces(h, dt) {
+    if ((h.type === "wind" || h.type === "waterfall") && rectNearPlayer(h, 70)) {
+      player.vy += (h.type === "waterfall" ? 260 : Math.sin(state.elapsed * 4 + h.phase * 5) * 420) * dt;
+    }
+    if (h.type === "gravity") {
+      const cx = h.x + h.w / 2;
+      const cy = h.y + h.h / 2;
+      const d = Math.max(80, dist(player.x, player.y, cx, cy));
+      if (d < 260) {
+        player.vy += ((cy - player.y) / d) * 540 * dt;
+        player.vx += ((cx - player.x) / d) * 95 * dt;
+      }
+    }
+  }
+
+  function triggerQuestion(hazard) {
+    state.screen = "question";
+    state.slowmo = 2;
+    player.face = "oops";
+    audio.sfx("hit");
+    burst(player.x, player.y, "#ff7d9d", 26);
+    const q = makeQuestion();
+    state.activeQuestion = { ...q, hazard };
+    overlay.classList.remove("hidden");
+    overlay.innerHTML = `
+      <section class="panel">
+        <p class="eyebrow">Nice dodge practice</p>
+        <h2>Answer to bounce back</h2>
+        <div class="question-text">${escapeHtml(q.prompt)}</div>
+        <div class="answers">${q.answers.map((a, i) => `<button type="button" data-answer="${i}">${escapeHtml(a)}</button>`).join("")}</div>
+        <p class="small">Mistakes are practice. A correct answer gives ${q.reward}.</p>
+      </section>`;
+    overlay.querySelectorAll("[data-answer]").forEach((btn) => {
+      btn.addEventListener("click", () => answerQuestion(Number(btn.dataset.answer)));
+    });
+  }
+
+  function answerQuestion(index) {
+    const q = state.activeQuestion;
+    state.answered++;
+    save.answered++;
+    save.topicStats[settings.topic] = save.topicStats[settings.topic] || { answered: 0, correct: 0 };
+    save.topicStats[settings.topic].answered++;
+    if (index === q.correct) {
+      state.correct++;
+      save.correct++;
+      save.topicStats[settings.topic].correct++;
+      state.streak++;
+      state.score += 240 + state.streak * 15;
+      save.badges["First Bounce"] = true;
+      if (state.streak >= 10) save.badges["Ten Correct Answers"] = true;
+      if (settings.topic === "multiplication" && state.streak >= 5) save.badges["Multiplication Master"] = true;
+      reward(q.reward);
+      persist();
+      state.message = ["Great bounce!", "Correct!", "Smiley saved!", "Clean rebound!"][Math.floor(Math.random() * 4)];
+      state.messageTimer = 1.6;
+      player.face = "happy";
+      audio.sfx("correct");
+      burst(player.x, player.y, "#7ff5bf", 34);
+      resumeFromCheckpoint();
+    } else {
+      state.streak = 0;
+      save.missed[q.prompt] = (save.missed[q.prompt] || 0) + 1;
+      persist();
+      audio.sfx("wrong");
+      const right = q.answers[q.correct];
+      overlay.querySelector(".small").textContent = `Almost. Hint: the answer is ${right}. Try again and keep bouncing.`;
+    }
+  }
+
+  function reward(kind) {
+    if (kind === "a shield") state.invincible = 4.5;
+    if (kind === "slow motion") state.slowmo = 4;
+    if (kind === "a speed boost") player.vx += 70;
+    if (kind === "a bigger bounce") player.vy = -520;
+  }
+
+  function resumeFromCheckpoint() {
+    const cp = state.checkpoints.filter((x) => x < player.x).pop() || 0;
+    player.x = Math.max(130, cp + 80);
+    player.y = innerHeight * 0.5;
+    player.vy = 0;
+    player.vx = speedForLevel(state.levelIndex);
+    state.cameraX = Math.max(0, player.x - innerWidth * 0.3);
+    state.screen = "playing";
+    overlay.classList.add("hidden");
+    overlay.innerHTML = "";
+  }
+
+  function completeLevel() {
+    const level = levels[state.levelIndex];
+    save.completed[state.levelIndex] = true;
+    save.maxLevel = Math.max(save.maxLevel, state.levelIndex + 1);
+    save.bestTimes[state.levelIndex] = Math.min(save.bestTimes[state.levelIndex] || Infinity, Math.round(state.elapsed));
+    save.badges[level.name === "Lava Leap" ? "Lava Legend" : "Curious Explorer"] = true;
+    if (state.collectibles >= 14) save.badges["Perfect Level"] = true;
+    save.sessions.unshift({
+      date: new Date().toISOString(),
+      player: settings.player,
+      topic: settings.topic,
+      level: level.name,
+      correct: state.correct,
+      answered: state.answered,
+      score: state.score
+    });
+    save.sessions = save.sessions.slice(0, 12);
+    persist();
+    audio.sfx(state.levelIndex === levels.length - 1 ? "win" : "level");
+    state.screen = "complete";
+    overlay.classList.remove("hidden");
+    const final = state.levelIndex === levels.length - 1;
+    overlay.innerHTML = `
+      <section class="panel level-card">
+        <div>
+          <p class="eyebrow">${final ? "Final victory" : "Level complete"}</p>
+          <h2>${escapeHtml(level.name)}</h2>
+          <p>${final ? "Ollie's sketchbook finale is complete." : "Ready for the next bounce?"}</p>
+          <div class="stat-grid">
+            <div class="stat"><span>Score</span><strong>${state.score}</strong></div>
+            <div class="stat"><span>Stars</span><strong>${state.collectibles}</strong></div>
+            <div class="stat"><span>Correct</span><strong>${state.correct}</strong></div>
+            <div class="stat"><span>Time</span><strong>${Math.round(state.elapsed)}s</strong></div>
+          </div>
+        </div>
+        <div class="button-row">
+          ${final ? "" : "<button id=\"nextLevel\" class=\"primary\" type=\"button\">Next Level</button>"}
+          <button id="replayLevel" type="button">Replay</button>
+          <button id="menuBtn" type="button">Menu</button>
+        </div>
+      </section>`;
+    const next = overlay.querySelector("#nextLevel");
+    if (next) next.addEventListener("click", () => startLevel(state.levelIndex + 1, false));
+    overlay.querySelector("#replayLevel").addEventListener("click", () => startLevel(state.levelIndex, true));
+    overlay.querySelector("#menuBtn").addEventListener("click", showMenu);
+  }
+
+  function makeQuestion() {
+    const rewards = ["a shield", "slow motion", "a speed boost", "a bigger bounce"];
+    const reward = rewards[Math.floor(Math.random() * rewards.length)];
+    let topic = settings.topic === "surprise" ? pick(["multiplication", "addsub", "division", "science", "animals", "geography", "space", "vocabulary", "general"]) : settings.topic;
+    if (topic === "mixed") topic = pick(["multiplication", "addsub", "division"]);
+    if (topic === "multiplication") {
+      const max = settings.facts === "5" ? 5 : settings.facts === "10" ? 10 : 12;
+      const a = rand(1, max);
+      const b = rand(1, max);
+      return numericQuestion(`${a} x ${b} = ?`, a * b, reward);
+    }
+    if (topic === "addsub") {
+      const hard = settings.difficulty === "hard";
+      const a = rand(6, hard ? 80 : 30);
+      const b = rand(2, hard ? 40 : 18);
+      const sub = Math.random() > 0.5;
+      return numericQuestion(sub ? `${a} - ${Math.min(a, b)} = ?` : `${a} + ${b} = ?`, sub ? a - Math.min(a, b) : a + b, reward);
+    }
+    if (topic === "division") {
+      const b = rand(2, settings.difficulty === "hard" ? 12 : 9);
+      const ans = rand(2, settings.difficulty === "hard" ? 12 : 8);
+      return numericQuestion(`${b * ans} / ${b} = ?`, ans, reward);
+    }
+    const row = pick(questionBank[topic] || questionBank.general);
+    const correctText = row[1][row[2]];
+    const answers = shuffle(row[1].slice());
+    return { prompt: row[0], answers, correct: answers.indexOf(correctText), reward, topic };
+  }
+
+  function numericQuestion(prompt, correct, reward) {
+    const choices = new Set([correct]);
+    while (choices.size < 4) choices.add(Math.max(0, correct + rand(-10, 10) || correct + 3));
+    const answers = shuffle([...choices].map(String));
+    return { prompt, answers, correct: answers.indexOf(String(correct)), reward, topic: settings.topic };
+  }
+
+  function shuffle(arr) {
+    for (let i = arr.length - 1; i > 0; i--) {
+      const j = Math.floor(Math.random() * (i + 1));
+      [arr[i], arr[j]] = [arr[j], arr[i]];
+    }
+    return arr;
+  }
+
+  function draw(dt) {
+    const level = levels[state.levelIndex] || levels[0];
+    drawBackground(level, dt);
+    drawArena(level);
+    drawCollectibles();
+    drawTrampolines(level);
+    drawHazards(level);
+    drawPlayer(level);
+    drawFinish(level);
+    drawParticles();
+    drawMessage();
+    if (state.paused) drawPause();
+  }
+
+  function drawBackground(level) {
+    const g = ctx.createLinearGradient(0, 0, 0, innerHeight);
+    g.addColorStop(0, level.colors[0]);
+    g.addColorStop(0.58, level.colors[1]);
+    g.addColorStop(1, "#05070b");
+    ctx.fillStyle = g;
+    ctx.fillRect(0, 0, innerWidth, innerHeight);
+    const t = state.elapsed;
+    for (let layer = 0; layer < 3; layer++) {
+      ctx.globalAlpha = 0.12 + layer * 0.06;
+      ctx.fillStyle = layer === 0 ? level.colors[2] : level.colors[3];
+      for (let i = 0; i < 20; i++) {
+        const x = ((i * 260 - state.cameraX * (0.18 + layer * 0.12) + Math.sin(t + i) * 18) % (innerWidth + 280)) - 120;
+        const y = 92 + ((i * 83 + layer * 70) % (innerHeight - 200));
+        blob(x, y, 44 + layer * 28, 18 + layer * 12);
+      }
+    }
+    ctx.globalAlpha = 1;
+  }
+
+  function drawArena(level) {
+    const x = -state.cameraX + 35;
+    const w = level.length + 120;
+    ctx.save();
+    ctx.lineWidth = level.theme === "sketch" ? 5 : 3;
+    ctx.strokeStyle = level.theme === "sketch" ? "#403936" : "rgba(255,255,255,0.34)";
+    ctx.fillStyle = level.theme === "sketch" ? "rgba(255,248,220,0.76)" : "rgba(255,255,255,0.05)";
+    roundedArena(x, 74, w, innerHeight - 150, 100);
+    ctx.fill();
+    ctx.stroke();
+    ctx.restore();
+  }
+
+  function drawTrampolines(level) {
+    for (const t of state.trampolines) {
+      const x = t.x - state.cameraX;
+      const pulse = 1 + t.spring * 0.24;
+      ctx.save();
+      ctx.translate(x + t.w / 2, t.y + t.h / 2);
+      ctx.scale(t.dir === 1 ? pulse : 1, t.dir === 1 ? 1 : pulse);
+      ctx.fillStyle = level.tramp;
+      ctx.strokeStyle = "rgba(0,0,0,0.45)";
+      ctx.lineWidth = 3;
+      roundRect(-t.w / 2, -t.h / 2, t.w, t.h, 8);
+      ctx.fill();
+      ctx.stroke();
+      ctx.strokeStyle = "rgba(0,0,0,0.34)";
+      for (let i = -2; i <= 2; i++) {
+        ctx.beginPath();
+        if (t.w > t.h) {
+          ctx.moveTo(-t.w / 2 + 18 + i * 20, -t.h / 2 + 3);
+          ctx.lineTo(-t.w / 2 + 36 + i * 20, t.h / 2 - 3);
+        } else {
+          ctx.moveTo(-t.w / 2 + 3, -t.h / 2 + 18 + i * 20);
+          ctx.lineTo(t.w / 2 - 3, -t.h / 2 + 36 + i * 20);
+        }
+        ctx.stroke();
+      }
+      ctx.restore();
+    }
+  }
+
+  function drawHazards(level) {
+    for (const h of state.hazards) {
+      const x = h.x - state.cameraX;
+      const y = animatedY(h);
+      ctx.save();
+      ctx.globalAlpha = h.hitFlash > 0 ? 0.55 : 1;
+      if (["lava", "spurt", "lightning", "laser"].includes(h.type)) drawWarning(h, x, y);
+      switch (h.type) {
+        case "lava": drawLava(x, y, h.w, h.h); break;
+        case "spurt": drawSpurt(x, y, h.w, h.h); break;
+        case "rock": drawRock(x, y, h.w, h.h, level.colors[3]); break;
+        case "steam": drawSteam(x, y, h.w, h.h); break;
+        case "crumbler": drawCrumbler(x, y, h.w, h.h); break;
+        case "vine": drawVine(x, y, h.w, h.h); break;
+        case "log": drawLog(x, y, h.w, h.h); break;
+        case "plant": drawPlant(x, y, h.w, h.h); break;
+        case "coconut": drawCoconut(x, y, h.w, h.h); break;
+        case "waterfall": drawWaterfall(x, y, h.w, h.h); break;
+        case "icicle": drawIcicle(x, y, h.w, h.h); break;
+        case "snowball": drawSnowball(x, y, h.w, h.h); break;
+        case "wind": drawWind(x, y, h.w, h.h); break;
+        case "icecrack": drawIceCrack(x, y, h.w, h.h); break;
+        case "laser": drawLaser(x, y, h.w, h.h); break;
+        case "asteroid": drawRock(x, y, h.w, h.h, "#9c8b80"); break;
+        case "satellite": drawSatellite(x, y, h.w, h.h); break;
+        case "gravity": drawGravity(x, y, h.w, h.h); break;
+        case "door": drawDoor(x, y, h.w, h.h); break;
+        case "gear": drawGear(x, y, h.w, h.h); break;
+        case "piston": drawPiston(x, y, h.w, h.h); break;
+        case "conveyor": drawConveyor(x, y, h.w, h.h); break;
+        case "lightning": drawLightning(x, y, h.w, h.h); break;
+        case "weatherVane": drawGear(x, y, h.w, h.h, true); break;
+        case "wall": drawDoor(x, y, h.w, h.h); break;
+        case "cloud": drawCloud(x, y, h.w, h.h); break;
+        case "doodle": drawDoodle(x, y, h.w, h.h); break;
+        case "paperPlane": drawPlane(x, y, h.w, h.h); break;
+        case "pencil": drawPencil(x, y, h.w, h.h); break;
+        case "math": drawMath(x, y, h.w, h.h); break;
+        case "eraser": drawEraser(x, y, h.w, h.h); break;
+      }
+      ctx.restore();
+    }
+  }
+
+  function drawCollectibles() {
+    for (const c of state.collectiblesList) {
+      if (c.got) continue;
+      const x = c.x - state.cameraX;
+      if (x < -40 || x > innerWidth + 40) continue;
+      ctx.save();
+      ctx.translate(x, c.y);
+      ctx.rotate(c.spin);
+      ctx.fillStyle = "#ffe66a";
+      ctx.strokeStyle = "rgba(0,0,0,0.35)";
+      star(0, 0, 5, c.r, c.r * 0.45);
+      ctx.fill();
+      ctx.stroke();
+      ctx.restore();
+    }
+  }
+
+  function drawPlayer(level) {
+    for (const p of player.trail) {
+      ctx.globalAlpha = p.life * 0.28;
+      ctx.fillStyle = level.colors[3];
+      circle(p.x - state.cameraX, p.y, player.r * p.life);
+      ctx.fill();
+    }
+    ctx.globalAlpha = 1;
+    const x = player.x - state.cameraX;
+    const squash = player.squash;
+    ctx.save();
+    ctx.translate(x, player.y);
+    ctx.scale(1 + squash * 0.18, 1 - squash * 0.13);
+    ctx.shadowColor = "#ffd85a";
+    ctx.shadowBlur = state.invincible > 0 ? 28 : 16;
+    ctx.fillStyle = "#ffd83f";
+    circle(0, 0, player.r);
+    ctx.fill();
+    ctx.shadowBlur = 0;
+    ctx.strokeStyle = "#563c00";
+    ctx.lineWidth = 3;
+    ctx.stroke();
+    ctx.fillStyle = "#211500";
+    circle(-8, -7, 3.8);
+    circle(8, -7, 3.8);
+    ctx.fill();
+    ctx.lineWidth = 3;
+    ctx.beginPath();
+    if (player.face === "oops") ctx.arc(0, 10, 9, Math.PI * 1.12, Math.PI * 1.88);
+    else if (player.face === "wow") ctx.arc(0, 8, 6, 0, Math.PI * 2);
+    else ctx.arc(0, 6, 12, 0.1 * Math.PI, 0.9 * Math.PI);
+    ctx.stroke();
+    ctx.restore();
+  }
+
+  function drawFinish(level) {
+    const x = level.length - state.cameraX;
+    ctx.save();
+    ctx.fillStyle = "rgba(127,245,191,0.28)";
+    ctx.fillRect(x, 104, 24, innerHeight - 208);
+    ctx.fillStyle = "#7ff5bf";
+    ctx.font = "900 18px system-ui";
+    ctx.fillText("FINISH", x - 18, 94);
+    ctx.restore();
+  }
+
+  function drawParticles() {
+    for (const p of state.particles) {
+      ctx.globalAlpha = Math.max(0, p.life);
+      ctx.fillStyle = p.color;
+      circle(p.x - state.cameraX, p.y, p.size * Math.max(0.2, p.life));
+      ctx.fill();
+    }
+    ctx.globalAlpha = 1;
+  }
+
+  function drawMessage() {
+    if (!state.message) return;
+    ctx.save();
+    ctx.globalAlpha = Math.min(1, state.messageTimer);
+    ctx.fillStyle = "rgba(5, 11, 16, 0.68)";
+    roundRect(innerWidth / 2 - 190, 104, 380, 62, 8);
+    ctx.fill();
+    ctx.fillStyle = "#fff8dc";
+    ctx.textAlign = "center";
+    ctx.font = "900 28px system-ui";
+    ctx.fillText(state.message, innerWidth / 2, 144);
+    ctx.restore();
+  }
+
+  function drawPause() {
+    ctx.fillStyle = "rgba(0,0,0,0.45)";
+    ctx.fillRect(0, 0, innerWidth, innerHeight);
+    ctx.fillStyle = "#fff8dc";
+    ctx.textAlign = "center";
+    ctx.font = "900 48px system-ui";
+    ctx.fillText("Paused", innerWidth / 2, innerHeight / 2);
+  }
+
+  function hazardHit(h) {
+    const y = animatedY(h);
+    if (["gravity", "waterfall", "wind"].includes(h.type)) return false;
+    return circleRect(player, { ...h, y });
+  }
+
+  function animatedY(h) {
+    const t = state.elapsed + h.phase * Math.PI * 2;
+    if (["coconut", "icicle"].includes(h.type)) return h.y + Math.max(0, Math.sin(t * 1.7)) * 120;
+    if (["log", "snowball", "asteroid", "paperPlane"].includes(h.type)) return h.y + Math.sin(t * 2) * 70;
+    if (["piston", "door", "wall"].includes(h.type)) return h.y + Math.sin(t * 2.2) * 85;
+    if (["lightning", "laser", "spurt"].includes(h.type)) return h.y;
+    return h.y + Math.sin(t) * 12;
+  }
+
+  function circleRect(c, r) {
+    const cx = clamp(c.x, r.x, r.x + r.w);
+    const cy = clamp(c.y, r.y, r.y + r.h);
+    return dist(c.x, c.y, cx, cy) < c.r;
+  }
+
+  function rectNearPlayer(r, pad) {
+    return player.x > r.x - pad && player.x < r.x + r.w + pad && player.y > r.y - pad && player.y < r.y + r.h + pad;
+  }
+
+  function bounceVertical(dir) {
+    player.y = clamp(player.y, 88 + player.r, innerHeight - 78 - player.r);
+    player.vy = Math.abs(player.vy) * dir * 0.72;
+    player.squash = 0.7;
+    audio.sfx("wall");
+  }
+
+  function burst(x, y, color, count) {
+    if (settings.reducedMotion) count = Math.ceil(count * 0.35);
+    for (let i = 0; i < count; i++) {
+      const a = Math.random() * Math.PI * 2;
+      const s = rand(60, 260);
+      state.particles.push({ x, y, vx: Math.cos(a) * s, vy: Math.sin(a) * s, gravity: 180, life: Math.random() * 0.7 + 0.35, size: rand(3, 8), color });
+    }
+  }
+
+  function updateHud() {
+    const level = levels[state.levelIndex];
+    hudLevel.textContent = `${state.levelIndex + 1}. ${level.name}`;
+    hudScore.textContent = `${state.score} pts`;
+    hudStreak.textContent = `${state.streak} streak`;
+  }
+
+  function downloadCsv() {
+    const rows = [["date", "player", "topic", "level", "correct", "answered", "score"]].concat(
+      save.sessions.map((s) => [s.date, s.player, s.topic, s.level, s.correct, s.answered, s.score])
+    );
+    const csv = rows.map((r) => r.map((v) => `"${String(v).replaceAll('"', '""')}"`).join(",")).join("\n");
+    const url = URL.createObjectURL(new Blob([csv], { type: "text/csv" }));
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = "bouncer-progress.csv";
+    a.click();
+    URL.revokeObjectURL(url);
+  }
+
+  const audio = {
+    ctx: null,
+    musicTimer: null,
+    unlock() {
+      if (!this.ctx) this.ctx = new (window.AudioContext || window.webkitAudioContext)();
+      if (this.ctx.state === "suspended") this.ctx.resume();
+    },
+    sfx(kind) {
+      if (!settings.sound || !this.ctx) return;
+      const map = {
+        bounce: [220, 420, 0.12],
+        coin: [680, 920, 0.1],
+        hit: [90, 55, 0.22],
+        correct: [520, 760, 0.2],
+        wrong: [180, 120, 0.18],
+        wall: [160, 220, 0.08],
+        level: [380, 680, 0.4],
+        win: [440, 880, 0.7]
+      };
+      const [a, b, dur] = map[kind] || map.coin;
+      const now = this.ctx.currentTime;
+      const osc = this.ctx.createOscillator();
+      const gain = this.ctx.createGain();
+      osc.type = kind === "hit" ? "sawtooth" : "triangle";
+      osc.frequency.setValueAtTime(a, now);
+      osc.frequency.exponentialRampToValueAtTime(Math.max(20, b), now + dur);
+      gain.gain.setValueAtTime(settings.sfxVolume * 0.18, now);
+      gain.gain.exponentialRampToValueAtTime(0.0001, now + dur);
+      osc.connect(gain).connect(this.ctx.destination);
+      osc.start(now);
+      osc.stop(now + dur + 0.02);
+    },
+    music(theme) {
+      if (this.musicTimer) clearInterval(this.musicTimer);
+      if (!settings.sound || !this.ctx) return;
+      const scale = {
+        lava: [196, 247, 294, 392],
+        jungle: [220, 262, 330, 392],
+        ice: [294, 370, 440, 587],
+        space: [196, 294, 392, 523],
+        factory: [165, 220, 330, 440],
+        storm: [147, 220, 294, 392],
+        sketch: [262, 330, 392, 523]
+      }[theme] || [220, 330, 440];
+      let i = 0;
+      this.musicTimer = setInterval(() => {
+        if (state.paused || state.screen === "question" || !settings.sound) return;
+        const now = this.ctx.currentTime;
+        const osc = this.ctx.createOscillator();
+        const gain = this.ctx.createGain();
+        osc.type = "sine";
+        osc.frequency.value = scale[i++ % scale.length];
+        gain.gain.setValueAtTime(settings.musicVolume * 0.035, now);
+        gain.gain.exponentialRampToValueAtTime(0.0001, now + 0.55);
+        osc.connect(gain).connect(this.ctx.destination);
+        osc.start(now);
+        osc.stop(now + 0.6);
+      }, 520);
+    }
+  };
+
+  function drawWarning(h, x, y) {
+    const on = Math.sin((state.elapsed + h.phase) * 8) > 0;
+    if (!on) return;
+    ctx.fillStyle = "rgba(255,255,255,0.16)";
+    roundRect(x - 6, y - 6, h.w + 12, h.h + 12, 10);
+    ctx.fill();
+  }
+
+  function drawLava(x, y, w, h) { ctx.fillStyle = "#ff6b24"; waveRect(x, y, w, h, "#ffd35a"); }
+  function drawSpurt(x, y, w, h) { ctx.fillStyle = "#ff7b2c"; flame(x, y, w, h); }
+  function drawRock(x, y, w, h, color) { ctx.fillStyle = color; blob(x + w / 2, y + h / 2, w / 2, h / 2); }
+  function drawSteam(x, y, w, h) { ctx.strokeStyle = "rgba(235,250,255,0.55)"; ctx.lineWidth = 5; for (let i = 0; i < 4; i++) { ctx.beginPath(); ctx.moveTo(x + i * 14, y + h); ctx.bezierCurveTo(x - 40, y + h * 0.7, x + 70, y + h * 0.4, x + i * 12, y); ctx.stroke(); } }
+  function drawCrumbler(x, y, w, h) { ctx.fillStyle = "#9b5a35"; roundRect(x, y, w, h, 6); ctx.fill(); ctx.strokeStyle = "#ffc18a"; for (let i = 0; i < 7; i++) { ctx.beginPath(); ctx.moveTo(x + i * 28, y + 3); ctx.lineTo(x + i * 22 + 14, y + h - 3); ctx.stroke(); } }
+  function drawVine(x, y, w, h) { ctx.strokeStyle = "#69d36c"; ctx.lineWidth = 8; ctx.beginPath(); ctx.moveTo(x + w / 2, y); ctx.quadraticCurveTo(x - 80, y + h / 2, x + w / 2, y + h); ctx.stroke(); }
+  function drawLog(x, y, w, h) { ctx.fillStyle = "#8d5429"; circle(x + w / 2, y + h / 2, w / 2); ctx.fill(); ctx.strokeStyle = "#ffd08a"; ctx.stroke(); }
+  function drawPlant(x, y, w, h) { ctx.fillStyle = "#2fbd55"; blob(x + w / 2, y + h / 2, w / 2, h / 2); ctx.fillStyle = "#ff7d9d"; circle(x + w * 0.55, y + h * 0.48, w * 0.18); ctx.fill(); }
+  function drawCoconut(x, y, w, h) { ctx.fillStyle = "#9b602d"; circle(x + w / 2, y + h / 2, w / 2); ctx.fill(); }
+  function drawWaterfall(x, y, w, h) { ctx.fillStyle = "rgba(90,210,255,0.55)"; roundRect(x, y, w, h, 14); ctx.fill(); }
+  function drawIcicle(x, y, w, h) { ctx.fillStyle = "#baf6ff"; triangle(x, y, x + w, y, x + w / 2, y + h); ctx.fill(); }
+  function drawSnowball(x, y, w, h) { ctx.fillStyle = "#f4fdff"; circle(x + w / 2, y + h / 2, w / 2); ctx.fill(); ctx.strokeStyle = "#7fd7ff"; ctx.stroke(); }
+  function drawWind(x, y, w, h) { ctx.strokeStyle = "rgba(220,250,255,0.65)"; ctx.lineWidth = 4; for (let i = 0; i < 5; i++) { ctx.beginPath(); ctx.moveTo(x, y + 20 + i * 22); ctx.bezierCurveTo(x + w * 0.3, y - 10 + i * 30, x + w * 0.7, y + 58 + i * 12, x + w, y + 20 + i * 22); ctx.stroke(); } }
+  function drawIceCrack(x, y, w, h) { ctx.fillStyle = "rgba(160,240,255,0.28)"; roundRect(x, y, w, h, 8); ctx.fill(); ctx.strokeStyle = "#ffffff"; ctx.beginPath(); ctx.moveTo(x + 10, y + h / 2); for (let i = 0; i < 8; i++) ctx.lineTo(x + 20 + i * 27, y + (i % 2 ? 4 : h - 4)); ctx.stroke(); }
+  function drawLaser(x, y, w, h) { ctx.fillStyle = "rgba(255,70,120,0.76)"; roundRect(x, y, w, h, 8); ctx.fill(); }
+  function drawSatellite(x, y, w, h) { ctx.save(); ctx.translate(x + w / 2, y + h / 2); ctx.rotate(state.elapsed); ctx.fillStyle = "#c9d4e8"; roundRect(-22, -22, 44, 44, 6); ctx.fill(); ctx.fillRect(-w / 2, -8, w, 16); ctx.restore(); }
+  function drawGravity(x, y, w, h) { ctx.strokeStyle = "rgba(150,130,255,0.55)"; ctx.lineWidth = 4; for (let i = 0; i < 4; i++) { ctx.beginPath(); ctx.arc(x + w / 2, y + h / 2, 28 + i * 24, 0, Math.PI * 2); ctx.stroke(); } }
+  function drawDoor(x, y, w, h) { ctx.fillStyle = "#647083"; roundRect(x, y, w, h, 8); ctx.fill(); ctx.strokeStyle = "#b9d0e9"; ctx.stroke(); }
+  function drawGear(x, y, w, h) { ctx.save(); ctx.translate(x + w / 2, y + h / 2); ctx.rotate(state.elapsed * 1.6); ctx.fillStyle = "#d7a247"; star(0, 0, 12, w / 2, w / 2 - 18); ctx.fill(); ctx.fillStyle = "#17202c"; circle(0, 0, w * 0.18); ctx.fill(); ctx.restore(); }
+  function drawPiston(x, y, w, h) { ctx.fillStyle = "#c8ccd2"; roundRect(x, y, w, h, 6); ctx.fill(); ctx.fillStyle = "#49505c"; ctx.fillRect(x - 24, y + h - 30, w + 48, 30); }
+  function drawConveyor(x, y, w, h) { ctx.fillStyle = "#303742"; roundRect(x, y, w, h, 8); ctx.fill(); ctx.fillStyle = "#f0c36b"; for (let i = 0; i < w; i += 34) ctx.fillRect(x + i + ((state.elapsed * 80) % 34), y + 7, 18, h - 14); }
+  function drawLightning(x, y, w, h) { ctx.fillStyle = "#ffe36f"; ctx.beginPath(); ctx.moveTo(x + w * 0.58, y); ctx.lineTo(x + w * 0.28, y + h * 0.46); ctx.lineTo(x + w * 0.52, y + h * 0.46); ctx.lineTo(x + w * 0.38, y + h); ctx.lineTo(x + w * 0.78, y + h * 0.37); ctx.lineTo(x + w * 0.52, y + h * 0.37); ctx.closePath(); ctx.fill(); }
+  function drawCloud(x, y, w, h) { ctx.fillStyle = "#748ba8"; blob(x + w * 0.38, y + h * 0.58, w * 0.36, h * 0.35); blob(x + w * 0.62, y + h * 0.48, w * 0.42, h * 0.4); }
+  function drawDoodle(x, y, w, h) { ctx.strokeStyle = "#403936"; ctx.lineWidth = 5; ctx.beginPath(); ctx.arc(x + w / 2, y + h / 2, w / 2, 0, Math.PI * 1.7); ctx.stroke(); ctx.fillStyle = "#ff8b35"; ctx.fillRect(x + w * 0.34, y + w * 0.34, w * 0.32, h * 0.32); }
+  function drawPlane(x, y, w, h) { ctx.fillStyle = "#ffffff"; triangle(x, y + h / 2, x + w, y, x + w * 0.7, y + h); ctx.fill(); ctx.strokeStyle = "#4b4540"; ctx.stroke(); }
+  function drawPencil(x, y, w, h) { ctx.fillStyle = "#ffbf3f"; roundRect(x, y, w, h, 6); ctx.fill(); ctx.fillStyle = "#403936"; triangle(x + w, y, x + w + 38, y + h / 2, x + w, y + h); ctx.fill(); }
+  function drawMath(x, y, w, h) { ctx.fillStyle = "#403936"; ctx.font = `900 ${Math.floor(w * 0.5)}px system-ui`; ctx.fillText("+", x + 8, y + h * 0.6); ctx.fillText("x", x + w * 0.55, y + h * 0.75); }
+  function drawEraser(x, y, w, h) { ctx.fillStyle = "#ff8aac"; roundRect(x, y, w, h, 12); ctx.fill(); ctx.fillStyle = "#f4f1de"; ctx.fillRect(x + w * 0.62, y, w * 0.2, h); }
+
+  function roundedArena(x, y, w, h, r) { ctx.beginPath(); ctx.moveTo(x + r, y); ctx.lineTo(x + w - r, y); ctx.quadraticCurveTo(x + w, y, x + w, y + r); ctx.lineTo(x + w, y + h - r); ctx.quadraticCurveTo(x + w, y + h, x + w - r, y + h); ctx.lineTo(x + r, y + h); ctx.quadraticCurveTo(x, y + h, x, y + h - r); ctx.lineTo(x, y + r); ctx.quadraticCurveTo(x, y, x + r, y); }
+  function roundRect(x, y, w, h, r) { ctx.beginPath(); ctx.roundRect ? ctx.roundRect(x, y, w, h, r) : (ctx.rect(x, y, w, h)); }
+  function circle(x, y, r) { ctx.beginPath(); ctx.arc(x, y, r, 0, Math.PI * 2); }
+  function triangle(x1, y1, x2, y2, x3, y3) { ctx.beginPath(); ctx.moveTo(x1, y1); ctx.lineTo(x2, y2); ctx.lineTo(x3, y3); ctx.closePath(); }
+  function blob(x, y, rx, ry) { ctx.beginPath(); ctx.ellipse(x, y, rx, ry, Math.sin(x + y), 0, Math.PI * 2); ctx.fill(); }
+  function star(x, y, points, outer, inner) { ctx.beginPath(); for (let i = 0; i < points * 2; i++) { const r = i % 2 ? inner : outer; const a = -Math.PI / 2 + i * Math.PI / points; const px = x + Math.cos(a) * r; const py = y + Math.sin(a) * r; i ? ctx.lineTo(px, py) : ctx.moveTo(px, py); } ctx.closePath(); }
+  function waveRect(x, y, w, h, hi) { ctx.fillRect(x, y, w, h); ctx.fillStyle = hi; for (let i = 0; i < w; i += 34) { ctx.beginPath(); ctx.arc(x + i + ((state.elapsed * 40) % 34), y + h * 0.35, 9, 0, Math.PI * 2); ctx.fill(); } }
+  function flame(x, y, w, h) { ctx.beginPath(); ctx.moveTo(x + w / 2, y); ctx.bezierCurveTo(x - w, y + h * 0.42, x + w * 2, y + h * 0.62, x + w / 2, y + h); ctx.closePath(); ctx.fill(); }
+
+  function clamp(v, min, max) { return Math.max(min, Math.min(max, v)); }
+  function dist(x1, y1, x2, y2) { return Math.hypot(x1 - x2, y1 - y2); }
+  function rand(min, max) { return Math.floor(Math.random() * (max - min + 1)) + min; }
+  function pick(arr) { return arr[Math.floor(Math.random() * arr.length)]; }
+  function escapeHtml(s) { return String(s).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c])); }
+
+  addEventListener("resize", resize);
+  addEventListener("keydown", (e) => {
+    state.keys.add(e.code);
+    if (["ArrowUp", "ArrowDown", "Space"].includes(e.code)) e.preventDefault();
+    if (e.code === "Escape" || e.code === "KeyP") togglePause();
+  });
+  addEventListener("keyup", (e) => state.keys.delete(e.code));
+  pauseBtn.addEventListener("click", togglePause);
+  muteBtn.addEventListener("click", () => {
+    settings.sound = !settings.sound;
+    muteBtn.textContent = settings.sound ? "♪" : "x";
+    if (settings.sound) audio.unlock();
+  });
+  bindTouch(touchUp, "ArrowUp");
+  bindTouch(touchDown, "ArrowDown");
+
+  function bindTouch(btn, code) {
+    const down = (e) => { e.preventDefault(); state.keys.add(code); };
+    const up = (e) => { e.preventDefault(); state.keys.delete(code); };
+    btn.addEventListener("pointerdown", down);
+    btn.addEventListener("pointerup", up);
+    btn.addEventListener("pointercancel", up);
+    btn.addEventListener("pointerleave", up);
+  }
+
+  function togglePause() {
+    if (!["playing", "question"].includes(state.screen)) return;
+    state.paused = !state.paused;
+    pauseBtn.textContent = state.paused ? ">" : "||";
+  }
+
+  resize();
+  showMenu();
+  requestAnimationFrame(update);
+})();

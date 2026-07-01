@@ -1,0 +1,103 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Bouncer - Ollie's Smiley Bounce Game</title>
+    <meta name="description" content="Bouncer, a browser learning game based on Ollie's original smiley bounce idea.">
+    <link rel="stylesheet" href="styles.css">
+  </head>
+  <body>
+    <div id="app">
+      <canvas id="game" aria-label="Bouncer game canvas"></canvas>
+
+      <header class="topbar" aria-label="Game status">
+        <div class="brand">
+          <span class="mark" aria-hidden="true">B</span>
+          <div>
+            <strong>Bouncer</strong>
+            <span>Original idea by Ollie, age 8</span>
+          </div>
+        </div>
+        <div class="hud">
+          <span id="hudLevel">Level 1</span>
+          <span id="hudScore">0</span>
+          <span id="hudStreak">0 streak</span>
+        </div>
+        <div class="top-actions">
+          <button id="pauseBtn" class="icon-btn" type="button" title="Pause" aria-label="Pause">||</button>
+          <button id="muteBtn" class="icon-btn" type="button" title="Sound" aria-label="Sound on">♪</button>
+        </div>
+      </header>
+
+      <main id="overlay" class="overlay" aria-live="polite"></main>
+
+      <nav class="touch-controls" aria-label="Touch controls">
+        <button id="touchUp" type="button" aria-label="Move up">▲</button>
+        <button id="touchDown" type="button" aria-label="Move down">▼</button>
+      </nav>
+    </div>
+
+    <template id="menuTemplate">
+      <section class="panel title-panel">
+        <div class="logo-smiley" aria-hidden="true"></div>
+        <p class="eyebrow">Ollie's smiley idea, brought to life</p>
+        <h1>Bouncer</h1>
+        <p class="tagline">Bounce. Dodge. Learn. Smile.</p>
+        <div class="setup-grid">
+          <label>
+            Player
+            <input id="playerName" type="text" value="Ollie" maxlength="18" autocomplete="off">
+          </label>
+          <label>
+            Topic
+            <select id="topicSelect">
+              <option value="multiplication">Multiplication</option>
+              <option value="addsub">Addition and subtraction</option>
+              <option value="division">Division</option>
+              <option value="mixed">Mixed math</option>
+              <option value="science">Science</option>
+              <option value="animals">Animals</option>
+              <option value="geography">Geography</option>
+              <option value="space">Space</option>
+              <option value="vocabulary">Vocabulary</option>
+              <option value="general">General knowledge</option>
+              <option value="surprise">Surprise me</option>
+            </select>
+          </label>
+          <label>
+            Difficulty
+            <select id="difficultySelect">
+              <option value="easy">Easy</option>
+              <option value="medium" selected>Medium</option>
+              <option value="hard">Hard</option>
+            </select>
+          </label>
+          <label>
+            Facts
+            <select id="factsSelect">
+              <option value="5">1-5</option>
+              <option value="10">1-10</option>
+              <option value="12" selected>1-12</option>
+              <option value="custom">Custom mix</option>
+            </select>
+          </label>
+        </div>
+        <div class="button-row">
+          <button id="startGame" class="primary" type="button">Start</button>
+          <button id="continueGame" type="button">Continue</button>
+          <button id="dashboardBtn" type="button">Parent Dashboard</button>
+          <button id="creditsBtn" type="button">Ollie's Sketch</button>
+        </div>
+        <div class="settings-row">
+          <label><input id="soundToggle" type="checkbox" checked> Sound</label>
+          <label><input id="motionToggle" type="checkbox"> Reduced motion</label>
+          <label>Music <input id="musicVolume" type="range" min="0" max="1" step="0.05" value="0.28"></label>
+          <label>Effects <input id="sfxVolume" type="range" min="0" max="1" step="0.05" value="0.62"></label>
+        </div>
+      </section>
+    </template>
+
+    <script src="app.js"></script>
+  </body>
+</html>
