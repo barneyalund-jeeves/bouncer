@@ -9,6 +9,7 @@
   const hudStreak = document.getElementById("hudStreak");
   const pauseBtn = document.getElementById("pauseBtn");
   const muteBtn = document.getElementById("muteBtn");
+  const touchControls = document.querySelector(".touch-controls");
   const touchUp = document.getElementById("touchUp");
   const touchDown = document.getElementById("touchDown");
 
@@ -24,7 +25,7 @@
     sfxVolume: 0.62
   };
 
-  const save = loadSave();
+  const save = normalizeSave(loadSave());
   const state = {
     screen: "menu",
     levelIndex: 0,
@@ -33,17 +34,24 @@
     correct: 0,
     answered: 0,
     collectibles: 0,
+    earnedStars: 0,
     cameraX: 0,
     elapsed: 0,
     paused: false,
     slowmo: 0,
     invincible: 0,
+    magnet: 0,
+    tiny: 0,
+    boost: 0,
     message: "",
     messageTimer: 0,
+    celebration: "",
+    celebrationTimer: 0,
     particles: [],
     hazards: [],
     trampolines: [],
     collectiblesList: [],
+    powerupsList: [],
     checkpoints: [],
     missed: {},
     activeQuestion: null,
@@ -221,42 +229,226 @@
     }
   ];
 
+  levels[0].length = 2250;
+  levels[0].hazards = levels[0].hazards.slice(0, 5);
+  levels.push(
+    {
+      name: "Crystal Caverns",
+      subtitle: "Tight gaps and shiny echoes",
+      theme: "ice",
+      length: 3850,
+      colors: ["#071a2b", "#123f57", "#6fe6ff", "#ffd86f"],
+      tramp: "#9ff5ff",
+      hazards: [
+        { type: "icicle", x: 430, y: 72, w: 58, h: 165, phase: 0.2 },
+        { type: "rock", x: 790, y: 405, w: 96, h: 96, phase: 0.45 },
+        { type: "laser", x: 1180, y: 120, w: 38, h: 390, phase: 0.15 },
+        { type: "icecrack", x: 1580, y: 506, w: 270, h: 36, phase: 0.1 },
+        { type: "snowball", x: 2080, y: 150, w: 94, h: 94, phase: 0.55 },
+        { type: "gravity", x: 2590, y: 220, w: 210, h: 210, phase: 0.3 },
+        { type: "icicle", x: 3180, y: 86, w: 64, h: 185, phase: 0.8 }
+      ],
+      trampolines: [
+        { x: 300, y: 510, w: 132, h: 22, dir: 0 },
+        { x: 980, y: 92, w: 126, h: 22, dir: 2 },
+        { x: 1880, y: 515, w: 140, h: 22, dir: 0 },
+        { x: 2940, y: 190, w: 24, h: 130, dir: 1 }
+      ]
+    },
+    {
+      name: "Dragon Ridge",
+      subtitle: "Hot lanes with fast rebounds",
+      theme: "lava",
+      length: 4050,
+      colors: ["#24070d", "#6b1712", "#ff8b35", "#fff06a"],
+      tramp: "#ffcf45",
+      hazards: [
+        { type: "spurt", x: 430, y: 430, w: 44, h: 120, phase: 0.1 },
+        { type: "lava", x: 760, y: 512, w: 260, h: 44, phase: 0.3 },
+        { type: "rock", x: 1190, y: 135, w: 80, h: 80, phase: 0.7 },
+        { type: "spurt", x: 1550, y: 100, w: 42, h: 150, phase: 0.6 },
+        { type: "steam", x: 2020, y: 365, w: 55, h: 185, phase: 0.35 },
+        { type: "lava", x: 2450, y: 112, w: 250, h: 42, phase: 0.2 },
+        { type: "rock", x: 3060, y: 395, w: 96, h: 96, phase: 0.9 },
+        { type: "spurt", x: 3520, y: 375, w: 46, h: 160, phase: 0.05 }
+      ],
+      trampolines: [
+        { x: 320, y: 170, w: 24, h: 130, dir: 1 },
+        { x: 1080, y: 520, w: 126, h: 22, dir: 0 },
+        { x: 1820, y: 92, w: 126, h: 22, dir: 2 },
+        { x: 2810, y: 520, w: 146, h: 22, dir: 0 },
+        { x: 3660, y: 190, w: 24, h: 140, dir: 1 }
+      ]
+    },
+    {
+      name: "Neon Circuit",
+      subtitle: "Lasers, doors, and speed lines",
+      theme: "space",
+      length: 4300,
+      colors: ["#070718", "#1a1958", "#a879ff", "#72fff1"],
+      tramp: "#a8c7ff",
+      hazards: [
+        { type: "laser", x: 460, y: 90, w: 42, h: 430, phase: 0.15 },
+        { type: "door", x: 820, y: 105, w: 72, h: 390, phase: 0.5 },
+        { type: "asteroid", x: 1240, y: 405, w: 98, h: 98, phase: 0.2 },
+        { type: "satellite", x: 1710, y: 160, w: 145, h: 145, phase: 0.1 },
+        { type: "laser", x: 2220, y: 130, w: 46, h: 390, phase: 0.75 },
+        { type: "gravity", x: 2700, y: 200, w: 220, h: 220, phase: 0.3 },
+        { type: "door", x: 3330, y: 70, w: 76, h: 440, phase: 0.1 },
+        { type: "asteroid", x: 3800, y: 180, w: 110, h: 110, phase: 0.55 }
+      ],
+      trampolines: [
+        { x: 320, y: 520, w: 130, h: 22, dir: 0 },
+        { x: 1030, y: 90, w: 130, h: 22, dir: 2 },
+        { x: 1970, y: 515, w: 145, h: 22, dir: 0 },
+        { x: 3050, y: 92, w: 130, h: 22, dir: 2 },
+        { x: 3920, y: 220, w: 24, h: 138, dir: 1 }
+      ]
+    },
+    {
+      name: "Thunder Gauntlet",
+      subtitle: "A late-game storm test",
+      theme: "storm",
+      length: 4550,
+      colors: ["#0d1127", "#303b5a", "#6bd5ff", "#ffe36f"],
+      tramp: "#b9cfff",
+      hazards: [
+        { type: "lightning", x: 430, y: 70, w: 76, h: 480, phase: 0.05 },
+        { type: "wind", x: 760, y: 195, w: 260, h: 140, phase: 0.65 },
+        { type: "wall", x: 1180, y: 90, w: 80, h: 410, phase: 0.2 },
+        { type: "cloud", x: 1600, y: 155, w: 170, h: 94, phase: 0.4 },
+        { type: "lightning", x: 2050, y: 70, w: 76, h: 480, phase: 0.55 },
+        { type: "weatherVane", x: 2500, y: 365, w: 128, h: 128, phase: 0.15 },
+        { type: "wind", x: 3040, y: 230, w: 275, h: 140, phase: 0.1 },
+        { type: "wall", x: 3660, y: 100, w: 84, h: 410, phase: 0.6 },
+        { type: "lightning", x: 4140, y: 70, w: 76, h: 480, phase: 0.9 }
+      ],
+      trampolines: [
+        { x: 300, y: 512, w: 140, h: 22, dir: 0 },
+        { x: 1060, y: 112, w: 128, h: 22, dir: 2 },
+        { x: 1900, y: 510, w: 144, h: 22, dir: 0 },
+        { x: 2860, y: 96, w: 132, h: 22, dir: 2 },
+        { x: 3980, y: 175, w: 24, h: 145, dir: 1 }
+      ]
+    },
+    {
+      name: "Master Bounce",
+      subtitle: "Everything Ollie has learned",
+      theme: "sketch",
+      length: 4850,
+      colors: ["#f5f1df", "#4b4540", "#ffbf3f", "#61b7ff"],
+      tramp: "#ffe063",
+      hazards: [
+        { type: "doodle", x: 420, y: 350, w: 120, h: 120, phase: 0.1 },
+        { type: "paperPlane", x: 820, y: 120, w: 130, h: 84, phase: 0.65 },
+        { type: "pencil", x: 1230, y: 450, w: 190, h: 48, phase: 0.2 },
+        { type: "math", x: 1680, y: 205, w: 110, h: 110, phase: 0.4 },
+        { type: "laser", x: 2130, y: 120, w: 42, h: 390, phase: 0.2 },
+        { type: "eraser", x: 2580, y: 405, w: 142, h: 74, phase: 0.5 },
+        { type: "gear", x: 3060, y: 160, w: 122, h: 122, phase: 0.0 },
+        { type: "paperPlane", x: 3600, y: 470, w: 140, h: 86, phase: 0.25 },
+        { type: "doodle", x: 4180, y: 155, w: 136, h: 136, phase: 0.75 }
+      ],
+      trampolines: [
+        { x: 300, y: 185, w: 24, h: 130, dir: 1 },
+        { x: 1010, y: 515, w: 140, h: 22, dir: 0 },
+        { x: 1880, y: 95, w: 128, h: 22, dir: 2 },
+        { x: 2760, y: 510, w: 150, h: 22, dir: 0 },
+        { x: 3540, y: 95, w: 132, h: 22, dir: 2 },
+        { x: 4380, y: 195, w: 24, h: 140, dir: 1 }
+      ]
+    }
+  );
+
+  const skins = [
+    { id: "classic", name: "Classic Smiley", cost: 0, fill: "#ffd83f", glow: "#ffd85a", ink: "#211500", trail: "#fff06a" },
+    { id: "blue", name: "Blue Comet", cost: 18, fill: "#75d7ff", glow: "#78f2ff", ink: "#061923", trail: "#9ff5ff" },
+    { id: "green", name: "Lime Legend", cost: 28, fill: "#90f26d", glow: "#b7ff7a", ink: "#08210c", trail: "#b7ff7a" },
+    { id: "pink", name: "Bubblegum", cost: 38, fill: "#ff8fc7", glow: "#ffc1de", ink: "#34101e", trail: "#ffc1de" },
+    { id: "ninja", name: "Night Ninja", cost: 52, fill: "#282d3a", glow: "#88a2ff", ink: "#f8fbff", trail: "#8ba6ff" },
+    { id: "gold", name: "Golden Ollie", cost: 75, fill: "#ffcf32", glow: "#fff06a", ink: "#3a2600", trail: "#fff06a" }
+  ];
+
+  const powerupTypes = [
+    { id: "shield", label: "Shield", color: "#7ff5bf" },
+    { id: "slow", label: "Slow", color: "#9cc8ff" },
+    { id: "magnet", label: "Magnet", color: "#ffe66a" },
+    { id: "tiny", label: "Tiny", color: "#ff9bd2" },
+    { id: "boost", label: "Boost", color: "#ffb347" }
+  ];
+
   const questionBank = {
     science: [
       ["What do plants need to make food?", ["Sunlight", "Moon rocks", "Sand only", "Plastic"], 0],
       ["Which force pulls things toward Earth?", ["Gravity", "Static", "Echoes", "Friction only"], 0],
       ["Water freezes at what temperature?", ["32 F / 0 C", "90 F", "150 F", "212 F"], 0],
-      ["Which body part helps you breathe?", ["Lungs", "Elbows", "Teeth", "Hair"], 0]
+      ["Which body part helps you breathe?", ["Lungs", "Elbows", "Teeth", "Hair"], 0],
+      ["What gas do people breathe in?", ["Oxygen", "Helium", "Smoke", "Steam"], 0],
+      ["Which is a source of light?", ["Flashlight", "Blanket", "Chair", "Spoon"], 0],
+      ["What do magnets pull most strongly?", ["Iron", "Wood", "Paper", "Water"], 0],
+      ["What tool measures temperature?", ["Thermometer", "Ruler", "Compass", "Scale"], 0],
+      ["Which change makes ice melt?", ["Warming it", "Coloring it", "Counting it", "Folding it"], 0],
+      ["What do roots take from soil?", ["Water", "Moonlight", "Plastic", "Smoke"], 0]
     ],
     animals: [
       ["Which animal is a mammal?", ["Dolphin", "Lizard", "Frog", "Goldfish"], 0],
       ["What do bees make?", ["Honey", "Bread", "Glass", "Snow"], 0],
       ["A baby goat is called a...", ["Kid", "Cub", "Calf", "Chick"], 0],
-      ["Which animal has a trunk?", ["Elephant", "Penguin", "Rabbit", "Seal"], 0]
+      ["Which animal has a trunk?", ["Elephant", "Penguin", "Rabbit", "Seal"], 0],
+      ["Which animal is known for stripes?", ["Zebra", "Chicken", "Whale", "Mouse"], 0],
+      ["What does a caterpillar become?", ["Butterfly", "Shark", "Horse", "Snail"], 0],
+      ["Which animal lays eggs?", ["Chicken", "Dog", "Cow", "Cat"], 0],
+      ["Which animal lives in a hive?", ["Bee", "Tiger", "Frog", "Horse"], 0],
+      ["Which animal can change color?", ["Chameleon", "Goat", "Eagle", "Bear"], 0],
+      ["What do pandas mostly eat?", ["Bamboo", "Pizza", "Rocks", "Grasshoppers"], 0]
     ],
     geography: [
       ["What is the largest ocean?", ["Pacific", "Atlantic", "Indian", "Arctic"], 0],
       ["Which is a continent?", ["Africa", "Utah", "Paris", "Nile"], 0],
       ["A map key helps you understand...", ["Symbols", "Weather only", "Music", "Recipes"], 0],
-      ["The equator is an imaginary line around...", ["Earth", "The Moon", "A car", "A book"], 0]
+      ["The equator is an imaginary line around...", ["Earth", "The Moon", "A car", "A book"], 0],
+      ["Which is a desert?", ["Sahara", "Amazon", "Pacific", "Everest"], 0],
+      ["What do we call a very tall landform?", ["Mountain", "Island", "River", "Valley"], 0],
+      ["Which direction is opposite north?", ["South", "East", "West", "Up"], 0],
+      ["Which is a city?", ["Paris", "Africa", "Pacific", "Sahara"], 0],
+      ["What is water flowing across land called?", ["River", "Hill", "Cave", "Road"], 0],
+      ["A globe is a model of...", ["Earth", "A house", "The Sun", "A car"], 0]
     ],
     space: [
       ["What planet do we live on?", ["Earth", "Mars", "Jupiter", "Venus"], 0],
       ["The Sun is a...", ["Star", "Planet", "Comet", "Moon"], 0],
       ["Which planet has rings?", ["Saturn", "Mercury", "Earth", "Mars"], 0],
-      ["Astronauts travel to space in a...", ["Rocket", "Submarine", "Tractor", "Skateboard"], 0]
+      ["Astronauts travel to space in a...", ["Rocket", "Submarine", "Tractor", "Skateboard"], 0],
+      ["What orbits Earth?", ["The Moon", "A toaster", "A tree", "A bicycle"], 0],
+      ["Which planet is red?", ["Mars", "Neptune", "Earth", "Saturn"], 0],
+      ["What do we call a rock from space?", ["Meteor", "Island", "Cloud", "Cave"], 0],
+      ["Which is farthest from Earth?", ["A star", "A kite", "A mountain", "A plane"], 0],
+      ["What helps astronauts breathe in space?", ["Space suit", "Backpack only", "Umbrella", "Helmet sticker"], 0],
+      ["What is a group of stars called?", ["Constellation", "Continent", "Recipe", "Compass"], 0]
     ],
     vocabulary: [
       ["Which word means very big?", ["Huge", "Tiny", "Quiet", "Late"], 0],
       ["A synonym for fast is...", ["Quick", "Slow", "Cold", "Small"], 0],
       ["The opposite of brave is...", ["Afraid", "Happy", "Loud", "Round"], 0],
-      ["Which is a noun?", ["Castle", "Jumping", "Bright", "Quickly"], 0]
+      ["Which is a noun?", ["Castle", "Jumping", "Bright", "Quickly"], 0],
+      ["Which word means not noisy?", ["Quiet", "Huge", "Wet", "Fast"], 0],
+      ["A synonym for happy is...", ["Glad", "Angry", "Tiny", "Late"], 0],
+      ["The opposite of empty is...", ["Full", "Small", "Soft", "Round"], 0],
+      ["Which is an action word?", ["Run", "Blue", "Table", "Silent"], 0],
+      ["Which word means to look closely?", ["Inspect", "Ignore", "Drop", "Melt"], 0],
+      ["The opposite of above is...", ["Below", "Before", "Beside", "Behind"], 0]
     ],
     general: [
       ["How many days are in a week?", ["7", "5", "9", "12"], 0],
       ["Which shape has three sides?", ["Triangle", "Square", "Circle", "Hexagon"], 0],
       ["What do you use to tell time?", ["Clock", "Fork", "Pillow", "Crayon"], 0],
-      ["Which season is usually snowy?", ["Winter", "Summer", "Spring", "Fall"], 0]
+      ["Which season is usually snowy?", ["Winter", "Summer", "Spring", "Fall"], 0],
+      ["How many cents are in a dollar?", ["100", "10", "25", "60"], 0],
+      ["Which tool cuts paper?", ["Scissors", "Spoon", "Pillow", "Clock"], 0],
+      ["Which shape is round?", ["Circle", "Triangle", "Square", "Star"], 0],
+      ["What color do red and yellow make?", ["Orange", "Purple", "Green", "Blue"], 0],
+      ["Which meal is usually in the morning?", ["Breakfast", "Dinner", "Dessert", "Snack"], 0],
+      ["How many wheels are on most bicycles?", ["2", "1", "3", "4"], 0]
     ]
   };
 
@@ -266,6 +458,24 @@
     } catch {
       return defaultSave();
     }
+  }
+
+  function normalizeSave(raw) {
+    const base = defaultSave();
+    const next = { ...base, ...(raw || {}) };
+    next.completed = next.completed || {};
+    next.badges = next.badges || {};
+    next.sessions = Array.isArray(next.sessions) ? next.sessions : [];
+    next.topicStats = next.topicStats || {};
+    next.missed = next.missed || {};
+    next.bestTimes = next.bestTimes || {};
+    next.unlockedSkins = next.unlockedSkins || { classic: true };
+    next.currentSkin = next.unlockedSkins[next.currentSkin] ? next.currentSkin : "classic";
+    next.stars = Number.isFinite(next.stars) ? next.stars : 0;
+    next.lifetimeStars = Number.isFinite(next.lifetimeStars) ? next.lifetimeStars : 0;
+    next.lastPrompts = next.lastPrompts || {};
+    next.seenTutorial = Boolean(next.seenTutorial);
+    return next;
   }
 
   function defaultSave() {
@@ -278,7 +488,13 @@
       correct: 0,
       topicStats: {},
       missed: {},
-      bestTimes: {}
+      bestTimes: {},
+      stars: 0,
+      lifetimeStars: 0,
+      unlockedSkins: { classic: true },
+      currentSkin: "classic",
+      lastPrompts: {},
+      seenTutorial: false
     };
   }
 
@@ -297,8 +513,10 @@
 
   function showMenu() {
     state.screen = "menu";
+    setTouchControls(false);
     overlay.classList.remove("hidden");
     overlay.innerHTML = document.getElementById("menuTemplate").innerHTML;
+    overlay.querySelector(".button-row").insertAdjacentHTML("beforebegin", `<div class="wallet">Stars: <strong>${save.stars}</strong> · Skin: <strong>${escapeHtml(currentSkin().name)}</strong></div>`);
     bindMenu();
   }
 
@@ -321,6 +539,7 @@
       readSettings();
       startLevel(Math.min(save.maxLevel, levels.length - 1), true);
     });
+    $("shopBtn").addEventListener("click", showShop);
     $("dashboardBtn").addEventListener("click", showDashboard);
     $("creditsBtn").addEventListener("click", showCredits);
     overlay.querySelectorAll("input,select").forEach((el) => el.addEventListener("change", readSettings));
@@ -339,6 +558,7 @@
   }
 
   function showDashboard() {
+    setTouchControls(false);
     const accuracy = save.answered ? Math.round((save.correct / save.answered) * 100) : 0;
     const missed = Object.entries(save.missed).sort((a, b) => b[1] - a[1]).slice(0, 6);
     overlay.innerHTML = `
@@ -349,19 +569,21 @@
           <div class="stat"><span>Answered</span><strong>${save.answered}</strong></div>
           <div class="stat"><span>Accuracy</span><strong>${accuracy}%</strong></div>
           <div class="stat"><span>Levels</span><strong>${Object.keys(save.completed).length}/${levels.length}</strong></div>
-          <div class="stat"><span>Badges</span><strong>${Object.keys(save.badges).length}</strong></div>
+          <div class="stat"><span>Stars</span><strong>${save.stars}</strong></div>
         </div>
         <h3>Progress Map</h3>
         <div class="map">${levels.map((level, i) => `<button type="button" data-level="${i}" class="${save.completed[i] ? "complete" : ""}">${i + 1}<br>${level.name}</button>`).join("")}</div>
         <h3>Practice Again</h3>
         <p>${missed.length ? missed.map(([q, n]) => `${q} (${n})`).join("<br>") : "No missed questions yet."}</p>
         <div class="button-row">
+          <button id="shopBtn" type="button">Shop</button>
           <button id="downloadCsv" type="button">Download CSV</button>
           <button id="resetProgress" type="button">Reset Progress</button>
           <button id="backMenu" class="primary" type="button">Back</button>
         </div>
       </section>`;
     overlay.querySelector("#backMenu").addEventListener("click", showMenu);
+    overlay.querySelector("#shopBtn").addEventListener("click", showShop);
     overlay.querySelector("#resetProgress").addEventListener("click", () => {
       if (confirm("Reset Bouncer progress on this browser?")) {
         Object.assign(save, defaultSave());
@@ -373,7 +595,56 @@
     overlay.querySelectorAll("[data-level]").forEach((btn) => btn.addEventListener("click", () => startLevel(Number(btn.dataset.level), true)));
   }
 
+  function showShop() {
+    state.screen = "shop";
+    setTouchControls(false);
+    overlay.classList.remove("hidden");
+    overlay.innerHTML = `
+      <section class="panel">
+        <div class="shop-header">
+          <div>
+            <p class="eyebrow">Star shop</p>
+            <h2>Unlock Bouncer Skins</h2>
+          </div>
+          <div class="wallet">Stars: <strong>${save.stars}</strong></div>
+        </div>
+        <div class="shop-grid">
+          ${skins.map((skin) => {
+            const owned = Boolean(save.unlockedSkins[skin.id]);
+            const active = save.currentSkin === skin.id;
+            const canBuy = save.stars >= skin.cost;
+            return `
+              <article class="skin-card ${active ? "active" : ""}">
+                <div class="skin-preview" style="--skin:${skin.fill};--glow:${skin.glow};--ink:${skin.ink}"></div>
+                <h3>${escapeHtml(skin.name)}</h3>
+                <p class="small">${owned ? "Unlocked" : `${skin.cost} stars`}</p>
+                <button type="button" data-skin="${skin.id}" ${!owned && !canBuy ? "disabled" : ""}>${active ? "Equipped" : owned ? "Equip" : "Buy"}</button>
+              </article>`;
+          }).join("")}
+        </div>
+        <p class="small">Collect stars in levels. Finish a level to bank the stars you picked up.</p>
+        <div class="button-row"><button id="backMenu" class="primary" type="button">Back</button></div>
+      </section>`;
+    overlay.querySelector("#backMenu").addEventListener("click", showMenu);
+    overlay.querySelectorAll("[data-skin]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        const skin = skins.find((item) => item.id === btn.dataset.skin);
+        if (!skin) return;
+        if (!save.unlockedSkins[skin.id]) {
+          if (save.stars < skin.cost) return;
+          save.stars -= skin.cost;
+          save.unlockedSkins[skin.id] = true;
+          save.badges["First Shop Unlock"] = true;
+        }
+        save.currentSkin = skin.id;
+        persist();
+        showShop();
+      });
+    });
+  }
+
   function showCredits() {
+    setTouchControls(false);
     overlay.innerHTML = `
       <section class="panel sketch">
         <img src="assets/ollie-level-sketch.jpg" alt="Ollie's hand-drawn Bouncer level sketch">
@@ -389,16 +660,26 @@
   }
 
   function startLevel(index, resetRun) {
+    if (!save.seenTutorial && index === 0 && resetRun) {
+      showTutorial(index, resetRun);
+      return;
+    }
     audio.unlock();
     state.screen = "playing";
+    setTouchControls(true);
     state.levelIndex = index;
     state.cameraX = 0;
     state.elapsed = 0;
     state.paused = false;
     state.slowmo = 0;
     state.invincible = 1.8;
+    state.magnet = 0;
+    state.tiny = 0;
+    state.boost = 0;
     state.message = levels[index].name;
     state.messageTimer = 2.2;
+    state.celebration = "";
+    state.celebrationTimer = 0;
     state.particles.length = 0;
     const level = levels[index];
     state.hazards = level.hazards.map((h) => ({ ...h, hitFlash: 0 }));
@@ -410,24 +691,60 @@
       got: false,
       spin: i
     }));
+    state.powerupsList = Array.from({ length: Math.min(5, 2 + Math.floor(index / 2)) }, (_, i) => {
+      const type = powerupTypes[(i + index) % powerupTypes.length];
+      return {
+        ...type,
+        x: 520 + i * ((level.length - 1050) / Math.max(1, Math.min(5, 2 + Math.floor(index / 2)) - 1)),
+        y: 125 + ((i * 131 + index * 41) % 330),
+        r: 18,
+        got: false,
+        pulse: i
+      };
+    });
     state.checkpoints = [0, level.length * 0.28, level.length * 0.56, level.length * 0.78];
     player.x = 130;
     player.y = innerHeight * 0.52;
     player.vy = 0;
     player.vx = speedForLevel(index);
+    player.r = 24;
     player.face = "ready";
     player.trail.length = 0;
+    state.collectibles = 0;
+    state.earnedStars = 0;
     if (resetRun) {
       state.score = 0;
       state.streak = 0;
       state.correct = 0;
       state.answered = 0;
-      state.collectibles = 0;
     }
     overlay.classList.add("hidden");
     overlay.innerHTML = "";
     audio.music(level.theme);
     updateHud();
+  }
+
+  function showTutorial(index, resetRun) {
+    state.screen = "tutorial";
+    setTouchControls(false);
+    overlay.classList.remove("hidden");
+    overlay.innerHTML = `
+      <section class="panel tutorial-panel">
+        <p class="eyebrow">Training bounce</p>
+        <h2>How to Play</h2>
+        <div class="tutorial-grid">
+          <div><strong>Move</strong><span>Use up/down keys, W/S, or the big touch buttons.</span></div>
+          <div><strong>Dodge</strong><span>Hazards ask a question and rewind you to a checkpoint.</span></div>
+          <div><strong>Collect</strong><span>Stars buy skins. Bubbles give short power-ups.</span></div>
+          <div><strong>Win</strong><span>Reach the finish line to bank your stars and unlock harder levels.</span></div>
+        </div>
+        <div class="button-row"><button id="tutorialStart" class="primary" type="button">Start Bouncing</button></div>
+      </section>`;
+    overlay.querySelector("#tutorialStart").addEventListener("click", () => {
+      save.seenTutorial = true;
+      persist();
+      startLevel(index, resetRun);
+    });
   }
 
   function speedForLevel(index) {
@@ -449,8 +766,14 @@
     state.elapsed += dt;
     state.slowmo = Math.max(0, state.slowmo - rawDt);
     state.invincible = Math.max(0, state.invincible - rawDt);
+    state.magnet = Math.max(0, state.magnet - rawDt);
+    state.tiny = Math.max(0, state.tiny - rawDt);
+    state.boost = Math.max(0, state.boost - rawDt);
+    state.celebrationTimer = Math.max(0, state.celebrationTimer - rawDt);
+    if (state.celebrationTimer <= 0) state.celebration = "";
     state.messageTimer = Math.max(0, state.messageTimer - rawDt);
     if (state.messageTimer <= 0) state.message = "";
+    player.r = state.tiny > 0 ? 17 : 24;
 
     const up = state.keys.has("ArrowUp") || state.keys.has("KeyW");
     const down = state.keys.has("ArrowDown") || state.keys.has("KeyS");
@@ -459,7 +782,8 @@
     if (down) player.vy += accel * dt;
     player.vy *= Math.pow(0.82, dt * 10);
     player.vy = clamp(player.vy, -430, 430);
-    player.x += player.vx * dt;
+    const boostSpeed = state.boost > 0 ? 70 : 0;
+    player.x += (player.vx + boostSpeed) * dt;
     player.y += player.vy * dt;
     player.squash = Math.max(0, player.squash - dt * 5);
     if (player.y < 88 + player.r) bounceVertical(1);
@@ -489,13 +813,29 @@
     }
 
     for (const c of state.collectiblesList) {
+      if (!c.got && state.magnet > 0 && dist(player.x, player.y, c.x, c.y) < 190) {
+        c.x += (player.x - c.x) * dt * 3.2;
+        c.y += (player.y - c.y) * dt * 3.2;
+      }
       c.spin += dt * 4;
       if (!c.got && dist(player.x, player.y, c.x, c.y) < player.r + c.r) {
         c.got = true;
         state.collectibles++;
+        state.earnedStars++;
         state.score += 50;
         audio.sfx("coin");
         burst(c.x, c.y, "#ffe66a", 10);
+      }
+    }
+
+    for (const p of state.powerupsList) {
+      p.pulse += dt * 4;
+      if (!p.got && dist(player.x, player.y, p.x, p.y) < player.r + p.r) {
+        p.got = true;
+        applyPowerup(p.id);
+        state.score += 90;
+        audio.sfx("power");
+        burst(p.x, p.y, p.color, 22);
       }
     }
 
@@ -537,6 +877,7 @@
 
   function triggerQuestion(hazard) {
     state.screen = "question";
+    setTouchControls(false);
     state.slowmo = 2;
     player.face = "oops";
     audio.sfx("hit");
@@ -597,6 +938,30 @@
     if (kind === "a bigger bounce") player.vy = -520;
   }
 
+  function applyPowerup(kind) {
+    if (kind === "shield") {
+      state.invincible = Math.max(state.invincible, 6);
+      state.celebration = "Shield bubble!";
+    }
+    if (kind === "slow") {
+      state.slowmo = Math.max(state.slowmo, 5);
+      state.celebration = "Slow bubble!";
+    }
+    if (kind === "magnet") {
+      state.magnet = 7;
+      state.celebration = "Star magnet!";
+    }
+    if (kind === "tiny") {
+      state.tiny = 7;
+      state.celebration = "Tiny bounce!";
+    }
+    if (kind === "boost") {
+      state.boost = 6;
+      state.celebration = "Speed boost!";
+    }
+    state.celebrationTimer = 1.8;
+  }
+
   function resumeFromCheckpoint() {
     const cp = state.checkpoints.filter((x) => x < player.x).pop() || 0;
     player.x = Math.max(130, cp + 80);
@@ -605,6 +970,9 @@
     player.vx = speedForLevel(state.levelIndex);
     state.cameraX = Math.max(0, player.x - innerWidth * 0.3);
     state.screen = "playing";
+    setTouchControls(true);
+    state.celebration = "Checkpoint rebound!";
+    state.celebrationTimer = 1.2;
     overlay.classList.add("hidden");
     overlay.innerHTML = "";
   }
@@ -614,8 +982,11 @@
     save.completed[state.levelIndex] = true;
     save.maxLevel = Math.max(save.maxLevel, state.levelIndex + 1);
     save.bestTimes[state.levelIndex] = Math.min(save.bestTimes[state.levelIndex] || Infinity, Math.round(state.elapsed));
+    save.stars += state.earnedStars;
+    save.lifetimeStars += state.earnedStars;
     save.badges[level.name === "Lava Leap" ? "Lava Legend" : "Curious Explorer"] = true;
     if (state.collectibles >= 14) save.badges["Perfect Level"] = true;
+    if (save.lifetimeStars >= 50) save.badges["Star Collector"] = true;
     save.sessions.unshift({
       date: new Date().toISOString(),
       player: settings.player,
@@ -623,12 +994,14 @@
       level: level.name,
       correct: state.correct,
       answered: state.answered,
-      score: state.score
+      score: state.score,
+      stars: state.earnedStars
     });
     save.sessions = save.sessions.slice(0, 12);
     persist();
     audio.sfx(state.levelIndex === levels.length - 1 ? "win" : "level");
     state.screen = "complete";
+    setTouchControls(false);
     overlay.classList.remove("hidden");
     const final = state.levelIndex === levels.length - 1;
     overlay.innerHTML = `
@@ -639,10 +1012,11 @@
           <p>${final ? "Ollie's sketchbook finale is complete." : "Ready for the next bounce?"}</p>
           <div class="stat-grid">
             <div class="stat"><span>Score</span><strong>${state.score}</strong></div>
-            <div class="stat"><span>Stars</span><strong>${state.collectibles}</strong></div>
+            <div class="stat"><span>Stars Banked</span><strong>${state.earnedStars}</strong></div>
             <div class="stat"><span>Correct</span><strong>${state.correct}</strong></div>
             <div class="stat"><span>Time</span><strong>${Math.round(state.elapsed)}s</strong></div>
           </div>
+          <p class="small">Wallet: ${save.stars} stars · ${Object.keys(save.unlockedSkins).length}/${skins.length} skins unlocked</p>
         </div>
         <div class="button-row">
           ${final ? "" : "<button id=\"nextLevel\" class=\"primary\" type=\"button\">Next Level</button>"}
@@ -663,33 +1037,62 @@
     if (topic === "mixed") topic = pick(["multiplication", "addsub", "division"]);
     if (topic === "multiplication") {
       const max = settings.facts === "5" ? 5 : settings.facts === "10" ? 10 : 12;
-      const a = rand(1, max);
-      const b = rand(1, max);
-      return numericQuestion(`${a} x ${b} = ?`, a * b, reward);
+      for (let tries = 0; tries < 18; tries++) {
+        const a = rand(1, max);
+        const b = rand(1, max);
+        const prompt = `${a} x ${b} = ?`;
+        if (prompt !== save.lastPrompts.multiplication || tries > 10) return numericQuestion(prompt, a * b, reward, "multiplication");
+      }
     }
     if (topic === "addsub") {
       const hard = settings.difficulty === "hard";
-      const a = rand(6, hard ? 80 : 30);
-      const b = rand(2, hard ? 40 : 18);
-      const sub = Math.random() > 0.5;
-      return numericQuestion(sub ? `${a} - ${Math.min(a, b)} = ?` : `${a} + ${b} = ?`, sub ? a - Math.min(a, b) : a + b, reward);
+      let prompt = "";
+      let correct = 0;
+      for (let tries = 0; tries < 10; tries++) {
+        const a = rand(6, hard ? 80 : 30);
+        const b = rand(2, hard ? 40 : 18);
+        const sub = Math.random() > 0.5;
+        prompt = sub ? `${a} - ${Math.min(a, b)} = ?` : `${a} + ${b} = ?`;
+        correct = sub ? a - Math.min(a, b) : a + b;
+        if (prompt !== save.lastPrompts.addsub || tries > 6) break;
+      }
+      return numericQuestion(prompt, correct, reward, "addsub");
     }
     if (topic === "division") {
-      const b = rand(2, settings.difficulty === "hard" ? 12 : 9);
-      const ans = rand(2, settings.difficulty === "hard" ? 12 : 8);
-      return numericQuestion(`${b * ans} / ${b} = ?`, ans, reward);
+      let prompt = "";
+      let ans = 0;
+      for (let tries = 0; tries < 10; tries++) {
+        const b = rand(2, settings.difficulty === "hard" ? 12 : 9);
+        ans = rand(2, settings.difficulty === "hard" ? 12 : 8);
+        prompt = `${b * ans} / ${b} = ?`;
+        if (prompt !== save.lastPrompts.division || tries > 6) break;
+      }
+      return numericQuestion(prompt, ans, reward, "division");
     }
-    const row = pick(questionBank[topic] || questionBank.general);
+    const row = chooseStaticQuestion(topic);
     const correctText = row[1][row[2]];
     const answers = shuffle(row[1].slice());
+    save.lastPrompts[topic] = row[0];
     return { prompt: row[0], answers, correct: answers.indexOf(correctText), reward, topic };
   }
 
-  function numericQuestion(prompt, correct, reward) {
+  function chooseStaticQuestion(topic) {
+    const rows = questionBank[topic] || questionBank.general;
+    const missed = rows.filter((row) => save.missed[row[0]]);
+    const pool = missed.length && Math.random() < 0.35 ? missed : rows;
+    for (let tries = 0; tries < 10; tries++) {
+      const row = pick(pool);
+      if (row[0] !== save.lastPrompts[topic] || tries > 6) return row;
+    }
+    return pick(rows);
+  }
+
+  function numericQuestion(prompt, correct, reward, topic) {
     const choices = new Set([correct]);
     while (choices.size < 4) choices.add(Math.max(0, correct + rand(-10, 10) || correct + 3));
     const answers = shuffle([...choices].map(String));
-    return { prompt, answers, correct: answers.indexOf(String(correct)), reward, topic: settings.topic };
+    save.lastPrompts[topic] = prompt;
+    return { prompt, answers, correct: answers.indexOf(String(correct)), reward, topic };
   }
 
   function shuffle(arr) {
@@ -705,11 +1108,13 @@
     drawBackground(level, dt);
     drawArena(level);
     drawCollectibles();
+    drawPowerups();
     drawTrampolines(level);
     drawHazards(level);
     drawPlayer(level);
     drawFinish(level);
     drawParticles();
+    drawPowerupStatus();
     drawMessage();
     if (state.paused) drawPause();
   }
@@ -723,7 +1128,7 @@
     ctx.fillRect(0, 0, innerWidth, innerHeight);
     const t = state.elapsed;
     for (let layer = 0; layer < 3; layer++) {
-      ctx.globalAlpha = 0.12 + layer * 0.06;
+      ctx.globalAlpha = 0.07 + layer * 0.045;
       ctx.fillStyle = layer === 0 ? level.colors[2] : level.colors[3];
       for (let i = 0; i < 20; i++) {
         const x = ((i * 260 - state.cameraX * (0.18 + layer * 0.12) + Math.sin(t + i) * 18) % (innerWidth + 280)) - 120;
@@ -781,6 +1186,8 @@
       const x = h.x - state.cameraX;
       const y = animatedY(h);
       ctx.save();
+      ctx.shadowColor = "rgba(0,0,0,0.45)";
+      ctx.shadowBlur = 10;
       ctx.globalAlpha = h.hitFlash > 0 ? 0.55 : 1;
       if (["lava", "spurt", "lightning", "laser"].includes(h.type)) drawWarning(h, x, y);
       switch (h.type) {
@@ -816,6 +1223,13 @@
         case "math": drawMath(x, y, h.w, h.h); break;
         case "eraser": drawEraser(x, y, h.w, h.h); break;
       }
+      ctx.shadowBlur = 0;
+      ctx.strokeStyle = "rgba(255,248,220,0.22)";
+      ctx.lineWidth = 2;
+      if (!["wind", "waterfall", "gravity"].includes(h.type)) {
+        roundRect(x - 3, y - 3, h.w + 6, h.h + 6, 10);
+        ctx.stroke();
+      }
       ctx.restore();
     }
   }
@@ -837,10 +1251,37 @@
     }
   }
 
+  function drawPowerups() {
+    for (const p of state.powerupsList) {
+      if (p.got) continue;
+      const x = p.x - state.cameraX;
+      if (x < -60 || x > innerWidth + 60) continue;
+      ctx.save();
+      ctx.translate(x, p.y);
+      const pulse = 1 + Math.sin(p.pulse) * 0.08;
+      ctx.scale(pulse, pulse);
+      ctx.globalAlpha = 0.9;
+      ctx.fillStyle = p.color;
+      circle(0, 0, p.r);
+      ctx.fill();
+      ctx.globalAlpha = 1;
+      ctx.strokeStyle = "rgba(255,255,255,0.86)";
+      ctx.lineWidth = 3;
+      ctx.stroke();
+      ctx.fillStyle = "#071018";
+      ctx.font = "900 13px system-ui";
+      ctx.textAlign = "center";
+      ctx.textBaseline = "middle";
+      ctx.fillText(p.label[0], 0, 1);
+      ctx.restore();
+    }
+  }
+
   function drawPlayer(level) {
+    const skin = currentSkin();
     for (const p of player.trail) {
       ctx.globalAlpha = p.life * 0.28;
-      ctx.fillStyle = level.colors[3];
+      ctx.fillStyle = skin.trail || level.colors[3];
       circle(p.x - state.cameraX, p.y, player.r * p.life);
       ctx.fill();
     }
@@ -850,16 +1291,16 @@
     ctx.save();
     ctx.translate(x, player.y);
     ctx.scale(1 + squash * 0.18, 1 - squash * 0.13);
-    ctx.shadowColor = "#ffd85a";
+    ctx.shadowColor = skin.glow;
     ctx.shadowBlur = state.invincible > 0 ? 28 : 16;
-    ctx.fillStyle = "#ffd83f";
+    ctx.fillStyle = skin.fill;
     circle(0, 0, player.r);
     ctx.fill();
     ctx.shadowBlur = 0;
-    ctx.strokeStyle = "#563c00";
+    ctx.strokeStyle = skin.ink;
     ctx.lineWidth = 3;
     ctx.stroke();
-    ctx.fillStyle = "#211500";
+    ctx.fillStyle = skin.ink;
     circle(-8, -7, 3.8);
     circle(8, -7, 3.8);
     ctx.fill();
@@ -895,15 +1336,51 @@
 
   function drawMessage() {
     if (!state.message) return;
+    const y = innerWidth < 600 ? 164 : 104;
     ctx.save();
     ctx.globalAlpha = Math.min(1, state.messageTimer);
     ctx.fillStyle = "rgba(5, 11, 16, 0.68)";
-    roundRect(innerWidth / 2 - 190, 104, 380, 62, 8);
+    roundRect(innerWidth / 2 - 190, y, 380, 62, 8);
     ctx.fill();
     ctx.fillStyle = "#fff8dc";
     ctx.textAlign = "center";
     ctx.font = "900 28px system-ui";
-    ctx.fillText(state.message, innerWidth / 2, 144);
+    ctx.fillText(state.message, innerWidth / 2, y + 40);
+    ctx.restore();
+  }
+
+  function drawPowerupStatus() {
+    const active = [
+      state.invincible > 0 && `Shield ${Math.ceil(state.invincible)}`,
+      state.slowmo > 0 && `Slow ${Math.ceil(state.slowmo)}`,
+      state.magnet > 0 && `Magnet ${Math.ceil(state.magnet)}`,
+      state.tiny > 0 && `Tiny ${Math.ceil(state.tiny)}`,
+      state.boost > 0 && `Boost ${Math.ceil(state.boost)}`
+    ].filter(Boolean);
+    if (!active.length && !state.celebration) return;
+    ctx.save();
+    ctx.font = "800 14px system-ui";
+    ctx.textAlign = "left";
+    let y = innerWidth < 600 ? 212 : 82;
+    for (const label of active) {
+      ctx.fillStyle = "rgba(5, 11, 16, 0.72)";
+      roundRect(18, y, 118, 30, 8);
+      ctx.fill();
+      ctx.fillStyle = "#fff8dc";
+      ctx.fillText(label, 30, y + 20);
+      y += 36;
+    }
+    if (state.celebration) {
+      ctx.globalAlpha = Math.min(1, state.celebrationTimer);
+      ctx.fillStyle = "rgba(5, 11, 16, 0.76)";
+      const cy = innerWidth < 600 ? 258 : 172;
+      roundRect(innerWidth / 2 - 160, cy, 320, 48, 8);
+      ctx.fill();
+      ctx.fillStyle = "#7ff5bf";
+      ctx.textAlign = "center";
+      ctx.font = "900 22px system-ui";
+      ctx.fillText(state.celebration, innerWidth / 2, cy + 31);
+    }
     ctx.restore();
   }
 
@@ -960,13 +1437,13 @@
   function updateHud() {
     const level = levels[state.levelIndex];
     hudLevel.textContent = `${state.levelIndex + 1}. ${level.name}`;
-    hudScore.textContent = `${state.score} pts`;
+    hudScore.textContent = `${state.score} pts · ${state.earnedStars} stars`;
     hudStreak.textContent = `${state.streak} streak`;
   }
 
   function downloadCsv() {
-    const rows = [["date", "player", "topic", "level", "correct", "answered", "score"]].concat(
-      save.sessions.map((s) => [s.date, s.player, s.topic, s.level, s.correct, s.answered, s.score])
+    const rows = [["date", "player", "topic", "level", "correct", "answered", "score", "stars"]].concat(
+      save.sessions.map((s) => [s.date, s.player, s.topic, s.level, s.correct, s.answered, s.score, s.stars || 0])
     );
     const csv = rows.map((r) => r.map((v) => `"${String(v).replaceAll('"', '""')}"`).join(",")).join("\n");
     const url = URL.createObjectURL(new Blob([csv], { type: "text/csv" }));
@@ -994,7 +1471,8 @@
         wrong: [180, 120, 0.18],
         wall: [160, 220, 0.08],
         level: [380, 680, 0.4],
-        win: [440, 880, 0.7]
+        win: [440, 880, 0.7],
+        power: [360, 980, 0.24]
       };
       const [a, b, dur] = map[kind] || map.coin;
       const now = this.ctx.currentTime;
@@ -1088,6 +1566,7 @@
   function dist(x1, y1, x2, y2) { return Math.hypot(x1 - x2, y1 - y2); }
   function rand(min, max) { return Math.floor(Math.random() * (max - min + 1)) + min; }
   function pick(arr) { return arr[Math.floor(Math.random() * arr.length)]; }
+  function currentSkin() { return skins.find((skin) => skin.id === save.currentSkin) || skins[0]; }
   function escapeHtml(s) { return String(s).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c])); }
 
   addEventListener("resize", resize);
@@ -1113,6 +1592,10 @@
     btn.addEventListener("pointerup", up);
     btn.addEventListener("pointercancel", up);
     btn.addEventListener("pointerleave", up);
+  }
+
+  function setTouchControls(active) {
+    touchControls.classList.toggle("active", Boolean(active));
   }
 
   function togglePause() {
