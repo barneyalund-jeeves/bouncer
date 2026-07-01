@@ -52,6 +52,10 @@
     trampolines: [],
     collectiblesList: [],
     powerupsList: [],
+    enemies: [],
+    lasers: [],
+    shootCooldown: 0,
+    defeatedEnemies: 0,
     checkpoints: [],
     missed: {},
     activeQuestion: null,
@@ -369,6 +373,46 @@
     { id: "gold", name: "Golden Ollie", cost: 75, fill: "#ffcf32", glow: "#fff06a", ink: "#3a2600", trail: "#fff06a" }
   ];
 
+  levels.push({
+    name: "Secret Laser Lair",
+    subtitle: "Golden Ollie's hidden showdown",
+    theme: "space",
+    secret: true,
+    length: 5200,
+    colors: ["#050414", "#21134d", "#ffcf32", "#69f7ff"],
+    tramp: "#fff06a",
+    hazards: [
+      { type: "laser", x: 620, y: 95, w: 38, h: 430, phase: 0.1 },
+      { type: "gravity", x: 1220, y: 220, w: 230, h: 230, phase: 0.2 },
+      { type: "asteroid", x: 1780, y: 410, w: 100, h: 100, phase: 0.45 },
+      { type: "door", x: 2320, y: 85, w: 78, h: 430, phase: 0.65 },
+      { type: "laser", x: 3040, y: 115, w: 42, h: 410, phase: 0.7 },
+      { type: "gravity", x: 3780, y: 185, w: 230, h: 230, phase: 0.55 },
+      { type: "asteroid", x: 4540, y: 160, w: 115, h: 115, phase: 0.3 }
+    ],
+    trampolines: [
+      { x: 310, y: 520, w: 140, h: 22, dir: 0 },
+      { x: 1080, y: 95, w: 132, h: 22, dir: 2 },
+      { x: 1920, y: 515, w: 150, h: 22, dir: 0 },
+      { x: 2780, y: 95, w: 140, h: 22, dir: 2 },
+      { x: 3620, y: 520, w: 150, h: 22, dir: 0 },
+      { x: 4720, y: 190, w: 24, h: 150, dir: 1 }
+    ],
+    enemies: [
+      { x: 520, y: 270, r: 28, amp: 125, drift: 30, speed: 1.7, phase: 0 },
+      { x: 980, y: 380, r: 30, amp: 150, drift: 55, speed: 2.1, phase: 1.4 },
+      { x: 1510, y: 230, r: 32, amp: 120, drift: 50, speed: 1.9, phase: 2.5 },
+      { x: 2140, y: 360, r: 34, amp: 165, drift: 65, speed: 2.3, phase: 0.7 },
+      { x: 2720, y: 230, r: 34, amp: 145, drift: 70, speed: 2.4, phase: 1.8 },
+      { x: 3380, y: 385, r: 36, amp: 150, drift: 75, speed: 2.2, phase: 2.8 },
+      { x: 4080, y: 235, r: 38, amp: 165, drift: 85, speed: 2.6, phase: 0.4 },
+      { x: 4680, y: 360, r: 40, amp: 150, drift: 90, speed: 2.8, phase: 1.2 }
+    ]
+  });
+
+  const SECRET_LEVEL_INDEX = levels.length - 1;
+  const MASTER_LEVEL_INDEX = SECRET_LEVEL_INDEX - 1;
+
   const powerupTypes = [
     { id: "shield", label: "Shield", color: "#7ff5bf" },
     { id: "slow", label: "Slow", color: "#9cc8ff" },
@@ -475,6 +519,7 @@
     next.lifetimeStars = Number.isFinite(next.lifetimeStars) ? next.lifetimeStars : 0;
     next.lastPrompts = next.lastPrompts || {};
     next.seenTutorial = Boolean(next.seenTutorial);
+    next.secretUnlocked = Boolean(next.secretUnlocked);
     return next;
   }
 
@@ -494,7 +539,8 @@
       unlockedSkins: { classic: true },
       currentSkin: "classic",
       lastPrompts: {},
-      seenTutorial: false
+      seenTutorial: false,
+      secretUnlocked: false
     };
   }
 
@@ -530,6 +576,7 @@
     $("motionToggle").checked = settings.reducedMotion;
     $("musicVolume").value = settings.musicVolume;
     $("sfxVolume").value = settings.sfxVolume;
+    const maxVisibleIndex = visibleLevels().length - 1;
     $("continueGame").disabled = save.maxLevel <= 0;
     $("startGame").addEventListener("click", () => {
       readSettings();
@@ -537,7 +584,7 @@
     });
     $("continueGame").addEventListener("click", () => {
       readSettings();
-      startLevel(Math.min(save.maxLevel, levels.length - 1), true);
+      startLevel(Math.min(save.maxLevel, maxVisibleIndex), true);
     });
     $("shopBtn").addEventListener("click", showShop);
     $("dashboardBtn").addEventListener("click", showDashboard);
@@ -561,6 +608,8 @@
     setTouchControls(false);
     const accuracy = save.answered ? Math.round((save.correct / save.answered) * 100) : 0;
     const missed = Object.entries(save.missed).sort((a, b) => b[1] - a[1]).slice(0, 6);
+    const shownLevels = visibleLevels();
+    const completedVisible = shownLevels.filter((item) => save.completed[item.index]).length;
     overlay.innerHTML = `
       <section class="panel">
         <h2>Parent Dashboard</h2>
@@ -568,11 +617,11 @@
         <div class="stat-grid">
           <div class="stat"><span>Answered</span><strong>${save.answered}</strong></div>
           <div class="stat"><span>Accuracy</span><strong>${accuracy}%</strong></div>
-          <div class="stat"><span>Levels</span><strong>${Object.keys(save.completed).length}/${levels.length}</strong></div>
+          <div class="stat"><span>Levels</span><strong>${completedVisible}/${shownLevels.length}</strong></div>
           <div class="stat"><span>Stars</span><strong>${save.stars}</strong></div>
         </div>
         <h3>Progress Map</h3>
-        <div class="map">${levels.map((level, i) => `<button type="button" data-level="${i}" class="${save.completed[i] ? "complete" : ""}">${i + 1}<br>${level.name}</button>`).join("")}</div>
+        <div class="map">${shownLevels.map(({ level, index, label }) => `<button type="button" data-level="${index}" class="${save.completed[index] ? "complete" : ""}">${label}<br>${level.name}</button>`).join("")}</div>
         <h3>Practice Again</h3>
         <p>${missed.length ? missed.map(([q, n]) => `${q} (${n})`).join("<br>") : "No missed questions yet."}</p>
         <div class="button-row">
@@ -614,7 +663,7 @@
             const active = save.currentSkin === skin.id;
             const canBuy = save.stars >= skin.cost;
             return `
-              <article class="skin-card ${active ? "active" : ""}">
+              <article class="skin-card ${skin.id} ${active ? "active" : ""}">
                 <div class="skin-preview" style="--skin:${skin.fill};--glow:${skin.glow};--ink:${skin.ink}"></div>
                 <h3>${escapeHtml(skin.name)}</h3>
                 <p class="small">${owned ? "Unlocked" : `${skin.cost} stars`}</p>
@@ -660,6 +709,10 @@
   }
 
   function startLevel(index, resetRun) {
+    if (!canPlayLevel(index)) {
+      showMenu();
+      return;
+    }
     if (!save.seenTutorial && index === 0 && resetRun) {
       showTutorial(index, resetRun);
       return;
@@ -684,6 +737,17 @@
     const level = levels[index];
     state.hazards = level.hazards.map((h) => ({ ...h, hitFlash: 0 }));
     state.trampolines = level.trampolines.map((t) => ({ ...t, spring: 0 }));
+    state.enemies = (level.enemies || []).map((enemy, i) => ({
+      ...enemy,
+      baseX: enemy.x,
+      baseY: enemy.y,
+      alive: true,
+      hitFlash: 0,
+      id: i
+    }));
+    state.lasers = [];
+    state.shootCooldown = 0;
+    state.defeatedEnemies = 0;
     state.collectiblesList = Array.from({ length: 18 }, (_, i) => ({
       x: 260 + i * ((level.length - 560) / 17),
       y: 120 + ((i * 97) % 360),
@@ -721,6 +785,10 @@
     overlay.classList.add("hidden");
     overlay.innerHTML = "";
     audio.music(level.theme);
+    if (level.secret) {
+      state.celebration = "Space shoots lasers!";
+      state.celebrationTimer = 2.4;
+    }
     updateHud();
   }
 
@@ -769,6 +837,7 @@
     state.magnet = Math.max(0, state.magnet - rawDt);
     state.tiny = Math.max(0, state.tiny - rawDt);
     state.boost = Math.max(0, state.boost - rawDt);
+    state.shootCooldown = Math.max(0, state.shootCooldown - rawDt);
     state.celebrationTimer = Math.max(0, state.celebrationTimer - rawDt);
     if (state.celebrationTimer <= 0) state.celebration = "";
     state.messageTimer = Math.max(0, state.messageTimer - rawDt);
@@ -839,6 +908,8 @@
       }
     }
 
+    updateLasersAndEnemies(dt);
+
     for (const h of state.hazards) {
       h.hitFlash = Math.max(0, h.hitFlash - dt);
       applyHazardForces(h, dt);
@@ -858,6 +929,42 @@
     });
     state.particles = state.particles.filter((p) => p.life > 0);
     updateHud();
+  }
+
+  function updateLasersAndEnemies(dt) {
+    if (!state.enemies.length) return;
+    for (const laser of state.lasers) {
+      laser.x += laser.vx * dt;
+      laser.life -= dt;
+    }
+    state.lasers = state.lasers.filter((laser) => laser.life > 0 && laser.x - state.cameraX < innerWidth + 90);
+
+    for (const enemy of state.enemies) {
+      if (!enemy.alive) continue;
+      enemy.hitFlash = Math.max(0, enemy.hitFlash - dt);
+      enemy.x = enemy.baseX + Math.sin(state.elapsed * enemy.speed * 0.62 + enemy.phase) * enemy.drift;
+      enemy.y = enemy.baseY + Math.sin(state.elapsed * enemy.speed + enemy.phase) * enemy.amp;
+
+      for (const laser of state.lasers) {
+        if (laser.hit || dist(laser.x, laser.y, enemy.x, enemy.y) > enemy.r + 12) continue;
+        laser.hit = true;
+        enemy.alive = false;
+        state.defeatedEnemies++;
+        state.score += 180;
+        state.celebration = ["Zap!", "Bad guy bounced!", "Laser hit!"][state.defeatedEnemies % 3];
+        state.celebrationTimer = 1;
+        audio.sfx("laserHit");
+        burst(enemy.x, enemy.y, "#69f7ff", 28);
+        break;
+      }
+
+      if (state.invincible <= 0 && dist(player.x, player.y, enemy.x, enemy.y) < player.r + enemy.r) {
+        enemy.hitFlash = 0.6;
+        triggerQuestion({ type: "badGuy", x: enemy.x - enemy.r, y: enemy.y - enemy.r, w: enemy.r * 2, h: enemy.r * 2 });
+        return;
+      }
+    }
+    state.lasers = state.lasers.filter((laser) => !laser.hit);
   }
 
   function applyHazardForces(h, dt) {
@@ -962,6 +1069,24 @@
     state.celebrationTimer = 1.8;
   }
 
+  function shootLaser() {
+    const level = levels[state.levelIndex];
+    if (state.screen !== "playing" || !level.secret || state.shootCooldown > 0) return;
+    state.shootCooldown = 0.28;
+    const skin = currentSkin();
+    state.lasers.push({
+      x: player.x + player.r + 8,
+      y: player.y,
+      vx: 780,
+      life: 1.25,
+      color: skin.id === "gold" ? "#fff06a" : "#69f7ff",
+      hit: false
+    });
+    player.face = "wow";
+    audio.sfx("laserShot");
+    burst(player.x + player.r, player.y, skin.glow, 6);
+  }
+
   function resumeFromCheckpoint() {
     const cp = state.checkpoints.filter((x) => x < player.x).pop() || 0;
     player.x = Math.max(130, cp + 80);
@@ -987,6 +1112,12 @@
     save.badges[level.name === "Lava Leap" ? "Lava Legend" : "Curious Explorer"] = true;
     if (state.collectibles >= 14) save.badges["Perfect Level"] = true;
     if (save.lifetimeStars >= 50) save.badges["Star Collector"] = true;
+    const secretJustUnlocked = state.levelIndex === MASTER_LEVEL_INDEX && save.unlockedSkins.gold && !save.secretUnlocked;
+    if (secretJustUnlocked) {
+      save.secretUnlocked = true;
+      save.badges["Secret Laser Lair"] = true;
+      save.maxLevel = Math.max(save.maxLevel, SECRET_LEVEL_INDEX);
+    }
     save.sessions.unshift({
       date: new Date().toISOString(),
       player: settings.player,
@@ -999,27 +1130,28 @@
     });
     save.sessions = save.sessions.slice(0, 12);
     persist();
-    audio.sfx(state.levelIndex === levels.length - 1 ? "win" : "level");
     state.screen = "complete";
     setTouchControls(false);
     overlay.classList.remove("hidden");
-    const final = state.levelIndex === levels.length - 1;
+    const nextPlayable = canPlayLevel(state.levelIndex + 1);
+    const final = !nextPlayable;
+    audio.sfx(final ? "win" : "level");
     overlay.innerHTML = `
       <section class="panel level-card">
         <div>
-          <p class="eyebrow">${final ? "Final victory" : "Level complete"}</p>
+          <p class="eyebrow">${secretJustUnlocked ? "Secret unlocked" : final ? "Final victory" : "Level complete"}</p>
           <h2>${escapeHtml(level.name)}</h2>
-          <p>${final ? "Ollie's sketchbook finale is complete." : "Ready for the next bounce?"}</p>
+          <p>${secretJustUnlocked ? "Golden Ollie revealed a secret Level 13: Laser Lair." : final ? "Ollie's sketchbook finale is complete." : "Ready for the next bounce?"}</p>
           <div class="stat-grid">
             <div class="stat"><span>Score</span><strong>${state.score}</strong></div>
             <div class="stat"><span>Stars Banked</span><strong>${state.earnedStars}</strong></div>
             <div class="stat"><span>Correct</span><strong>${state.correct}</strong></div>
-            <div class="stat"><span>Time</span><strong>${Math.round(state.elapsed)}s</strong></div>
+            <div class="stat"><span>${level.secret ? "Bad Guys" : "Time"}</span><strong>${level.secret ? `${state.defeatedEnemies}/${state.enemies.length}` : `${Math.round(state.elapsed)}s`}</strong></div>
           </div>
           <p class="small">Wallet: ${save.stars} stars · ${Object.keys(save.unlockedSkins).length}/${skins.length} skins unlocked</p>
         </div>
         <div class="button-row">
-          ${final ? "" : "<button id=\"nextLevel\" class=\"primary\" type=\"button\">Next Level</button>"}
+          ${nextPlayable ? `<button id="nextLevel" class="primary" type="button">${secretJustUnlocked ? "Play Secret Level" : "Next Level"}</button>` : ""}
           <button id="replayLevel" type="button">Replay</button>
           <button id="menuBtn" type="button">Menu</button>
         </div>
@@ -1111,6 +1243,8 @@
     drawPowerups();
     drawTrampolines(level);
     drawHazards(level);
+    drawEnemies();
+    drawLasers();
     drawPlayer(level);
     drawFinish(level);
     drawParticles();
@@ -1234,6 +1368,66 @@
     }
   }
 
+  function drawEnemies() {
+    for (const enemy of state.enemies) {
+      if (!enemy.alive) continue;
+      const x = enemy.x - state.cameraX;
+      if (x < -80 || x > innerWidth + 80) continue;
+      ctx.save();
+      ctx.translate(x, enemy.y);
+      const pulse = 1 + Math.sin(state.elapsed * 6 + enemy.phase) * 0.05;
+      ctx.scale(pulse, pulse);
+      ctx.shadowColor = "#ff4d7a";
+      ctx.shadowBlur = enemy.hitFlash > 0 ? 28 : 16;
+      ctx.fillStyle = enemy.hitFlash > 0 ? "#fff06a" : "#8f1d4b";
+      circle(0, 0, enemy.r);
+      ctx.fill();
+      ctx.shadowBlur = 0;
+      ctx.strokeStyle = "#ffd2df";
+      ctx.lineWidth = 3;
+      ctx.stroke();
+      ctx.fillStyle = "#fff8dc";
+      triangle(-enemy.r * 0.5, -enemy.r * 0.65, -enemy.r * 0.05, -enemy.r * 0.25, -enemy.r * 0.72, -enemy.r * 0.12);
+      ctx.fill();
+      triangle(enemy.r * 0.5, -enemy.r * 0.65, enemy.r * 0.05, -enemy.r * 0.25, enemy.r * 0.72, -enemy.r * 0.12);
+      ctx.fill();
+      ctx.fillStyle = "#12020a";
+      circle(-enemy.r * 0.32, -enemy.r * 0.1, 4);
+      circle(enemy.r * 0.32, -enemy.r * 0.1, 4);
+      ctx.fill();
+      ctx.strokeStyle = "#12020a";
+      ctx.lineWidth = 3;
+      ctx.beginPath();
+      ctx.arc(0, enemy.r * 0.32, enemy.r * 0.28, Math.PI * 1.12, Math.PI * 1.88);
+      ctx.stroke();
+      ctx.restore();
+    }
+  }
+
+  function drawLasers() {
+    for (const laser of state.lasers) {
+      const x = laser.x - state.cameraX;
+      if (x < -40 || x > innerWidth + 80) continue;
+      ctx.save();
+      ctx.strokeStyle = laser.color;
+      ctx.shadowColor = laser.color;
+      ctx.shadowBlur = 18;
+      ctx.lineWidth = 6;
+      ctx.lineCap = "round";
+      ctx.beginPath();
+      ctx.moveTo(x - 18, laser.y);
+      ctx.lineTo(x + 30, laser.y);
+      ctx.stroke();
+      ctx.lineWidth = 2;
+      ctx.strokeStyle = "#ffffff";
+      ctx.beginPath();
+      ctx.moveTo(x - 10, laser.y);
+      ctx.lineTo(x + 20, laser.y);
+      ctx.stroke();
+      ctx.restore();
+    }
+  }
+
   function drawCollectibles() {
     for (const c of state.collectiblesList) {
       if (c.got) continue;
@@ -1296,6 +1490,9 @@
     ctx.fillStyle = skin.fill;
     circle(0, 0, player.r);
     ctx.fill();
+    if (skin.id === "gold") {
+      drawGoldShimmer(player.r);
+    }
     ctx.shadowBlur = 0;
     ctx.strokeStyle = skin.ink;
     ctx.lineWidth = 3;
@@ -1310,6 +1507,32 @@
     else if (player.face === "wow") ctx.arc(0, 8, 6, 0, Math.PI * 2);
     else ctx.arc(0, 6, 12, 0.1 * Math.PI, 0.9 * Math.PI);
     ctx.stroke();
+    ctx.restore();
+  }
+
+  function drawGoldShimmer(radius) {
+    const t = state.elapsed * 2.8;
+    ctx.save();
+    ctx.globalCompositeOperation = "screen";
+    ctx.strokeStyle = "rgba(255,255,255,0.78)";
+    ctx.lineWidth = 3;
+    for (let i = 0; i < 3; i++) {
+      const a = t + i * 2.1;
+      const x = Math.cos(a) * radius * 0.42;
+      const y = Math.sin(a * 1.3) * radius * 0.42;
+      ctx.beginPath();
+      ctx.moveTo(x - 7, y);
+      ctx.lineTo(x + 7, y);
+      ctx.moveTo(x, y - 7);
+      ctx.lineTo(x, y + 7);
+      ctx.stroke();
+    }
+    const sweep = (Math.sin(t) + 1) / 2;
+    ctx.globalAlpha = 0.32;
+    ctx.fillStyle = "#ffffff";
+    ctx.beginPath();
+    ctx.ellipse(-radius * 0.45 + sweep * radius * 0.9, -radius * 0.2, radius * 0.18, radius * 0.9, 0.55, 0, Math.PI * 2);
+    ctx.fill();
     ctx.restore();
   }
 
@@ -1438,7 +1661,7 @@
     const level = levels[state.levelIndex];
     hudLevel.textContent = `${state.levelIndex + 1}. ${level.name}`;
     hudScore.textContent = `${state.score} pts · ${state.earnedStars} stars`;
-    hudStreak.textContent = `${state.streak} streak`;
+    hudStreak.textContent = level.secret ? `${state.defeatedEnemies}/${state.enemies.length} zapped` : `${state.streak} streak`;
   }
 
   function downloadCsv() {
@@ -1472,7 +1695,9 @@
         wall: [160, 220, 0.08],
         level: [380, 680, 0.4],
         win: [440, 880, 0.7],
-        power: [360, 980, 0.24]
+        power: [360, 980, 0.24],
+        laserShot: [760, 1240, 0.09],
+        laserHit: [900, 360, 0.16]
       };
       const [a, b, dur] = map[kind] || map.coin;
       const now = this.ctx.currentTime;
@@ -1567,12 +1792,19 @@
   function rand(min, max) { return Math.floor(Math.random() * (max - min + 1)) + min; }
   function pick(arr) { return arr[Math.floor(Math.random() * arr.length)]; }
   function currentSkin() { return skins.find((skin) => skin.id === save.currentSkin) || skins[0]; }
+  function canPlayLevel(index) { return levels[index] && (!levels[index].secret || save.secretUnlocked); }
+  function visibleLevels() {
+    return levels
+      .map((level, index) => ({ level, index, label: index + 1 }))
+      .filter(({ level }) => !level.secret || save.secretUnlocked);
+  }
   function escapeHtml(s) { return String(s).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c])); }
 
   addEventListener("resize", resize);
   addEventListener("keydown", (e) => {
     state.keys.add(e.code);
     if (["ArrowUp", "ArrowDown", "Space"].includes(e.code)) e.preventDefault();
+    if (e.code === "Space") shootLaser();
     if (e.code === "Escape" || e.code === "KeyP") togglePause();
   });
   addEventListener("keyup", (e) => state.keys.delete(e.code));
